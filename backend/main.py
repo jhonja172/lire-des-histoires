@@ -1075,13 +1075,19 @@ async def translate_word(palabra: str = Query(..., min_length=1, max_length=200)
         raise HTTPException(status_code=400, detail="La palabra no puede estar vacía.")
 
     prompt = (
-        "Traduce esta palabra francesa al español. Devuelve únicamente su significado "
-        f"más habitual, sin explicaciones ni comillas: {word}"
+        f"Dada la palabra francesa '{word}', devuelve su traducción al español. "
+        "Además, genera una oración completa y natural en francés (nivel A2-B1) "
+        "que use esa palabra en un contexto cotidiano. Proporciona también la "
+        "traducción de esa oración. Devuelve únicamente un JSON válido con esta "
+        "estructura: "
+        '{"traduccion": "...", "oracion_contexto": "...", '
+        '"traduccion_contexto": "..."}'
     )
     try:
         response = await generate_content_with_key_rotation(
             prompt,
             "gemini-3.5-flash-lite",
+            types.GenerateContentConfig(response_mime_type="application/json"),
         )
     except HTTPException:
         raise
@@ -1094,4 +1100,29 @@ async def translate_word(palabra: str = Query(..., min_length=1, max_length=200)
 
     if not response.text or not response.text.strip():
         raise HTTPException(status_code=502, detail="Gemini no devolvió una traducción.")
-    return {"traduccion_espanola": response.text.strip()}
+
+    try:
+        result = json.loads(response.text)
+    except json.JSONDecodeError as error:
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini devolvió una respuesta de palabra con formato JSON inválido.",
+        ) from error
+
+    translation = result.get("traduccion") if isinstance(result, dict) else None
+    context_sentence = result.get("oracion_contexto") if isinstance(result, dict) else None
+    context_translation = result.get("traduccion_contexto") if isinstance(result, dict) else None
+    if any(
+        not isinstance(value, str) or not value.strip()
+        for value in (translation, context_sentence, context_translation)
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini no devolvió todos los campos de traducción requeridos.",
+        )
+
+    return {
+        "traduccion": translation.strip(),
+        "oracion_contexto": context_sentence.strip(),
+        "traduccion_contexto": context_translation.strip(),
+    }

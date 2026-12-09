@@ -116,6 +116,8 @@ let wordLookupController = null;
 let currentDictionaryWordElement = null;
 let currentDictionaryWord = "";
 let currentDictionaryTranslation = "";
+let currentDictionaryContextSentence = "";
+let currentDictionaryContextTranslation = "";
 let quizRequestController = null;
 let quizFlowId = 0;
 let quizQuestions = [];
@@ -653,6 +655,8 @@ async function lookupWord(wordElement) {
   listenWordButton.textContent = "🔊 Escuchar";
   currentDictionaryWordElement = wordElement;
   currentDictionaryTranslation = "";
+  currentDictionaryContextSentence = "";
+  currentDictionaryContextTranslation = "";
   wordLookupController?.abort();
   const controller = new AbortController();
   wordLookupController = controller;
@@ -674,11 +678,20 @@ async function lookupWord(wordElement) {
       throw new Error(await readApiError(response));
     }
     const result = await response.json();
-    if (typeof result?.traduccion_espanola !== "string" || !result.traduccion_espanola.trim()) {
-      throw new Error("El servidor devolvió una traducción inválida.");
+    if (
+      typeof result?.traduccion !== "string"
+      || !result.traduccion.trim()
+      || typeof result.oracion_contexto !== "string"
+      || !result.oracion_contexto.trim()
+      || typeof result.traduccion_contexto !== "string"
+      || !result.traduccion_contexto.trim()
+    ) {
+      throw new Error("El servidor devolvió una respuesta de palabra inválida.");
     }
     if (!controller.signal.aborted) {
-      currentDictionaryTranslation = result.traduccion_espanola.trim();
+      currentDictionaryTranslation = result.traduccion.trim();
+      currentDictionaryContextSentence = result.oracion_contexto.trim();
+      currentDictionaryContextTranslation = result.traduccion_contexto.trim();
       modalTranslation.textContent = currentDictionaryTranslation;
       saveDictionaryFlashcardButton.disabled = false;
     }
@@ -693,7 +706,12 @@ async function lookupWord(wordElement) {
 }
 
 async function saveDictionaryFlashcard() {
-  if (!currentDictionaryWord || !currentDictionaryTranslation) {
+  if (
+    !currentDictionaryWord
+    || !currentDictionaryTranslation
+    || !currentDictionaryContextSentence
+    || !currentDictionaryContextTranslation
+  ) {
     dictionaryFeedback.textContent = "Espera a que se cargue la traducción antes de guardar.";
     return;
   }
@@ -706,8 +724,8 @@ async function saveDictionaryFlashcard() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        frase_francesa: currentDictionaryWord,
-        traduccion_espanola: currentDictionaryTranslation,
+        frase_francesa: currentDictionaryContextSentence,
+        traduccion_espanola: currentDictionaryContextTranslation,
       }),
     });
     if (!response.ok) {
@@ -718,7 +736,7 @@ async function saveDictionaryFlashcard() {
       throw new Error("El servidor no confirmó el guardado de la flashcard.");
     }
     saveDictionaryFlashcardButton.textContent = "Guardado";
-    dictionaryFeedback.textContent = "Palabra guardada en Flashcards.";
+    dictionaryFeedback.textContent = "Oración guardada en Flashcards.";
   } catch (error) {
     saveDictionaryFlashcardButton.disabled = false;
     saveDictionaryFlashcardButton.textContent = "Guardar en Flashcards";
@@ -1408,6 +1426,8 @@ function closeDictionaryModal() {
   currentDictionaryWordElement = null;
   currentDictionaryWord = "";
   currentDictionaryTranslation = "";
+  currentDictionaryContextSentence = "";
+  currentDictionaryContextTranslation = "";
 }
 
 function setPlayingState(isPlaying) {
