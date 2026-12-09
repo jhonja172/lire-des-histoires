@@ -254,11 +254,12 @@ def insert_story(content: str, nivel: str) -> dict:
 
 def remove_story(story_id: UUID) -> None:
     try:
-        table = get_stories_table()
-        existing_story = table.select("id").eq("id", str(story_id)).limit(1).execute()
-        if not existing_story.data:
-            raise HTTPException(status_code=404, detail="No se encontró la historia.")
-        table.delete().eq("id", str(story_id)).execute()
+        response = (
+            get_stories_table()
+            .delete(returning="representation")
+            .eq("id", str(story_id))
+            .execute()
+        )
     except HTTPException:
         raise
     except Exception as error:
@@ -267,6 +268,9 @@ def remove_story(story_id: UUID) -> None:
             status_code=502,
             detail="No se pudo borrar la historia de Supabase.",
         ) from error
+
+    if not response.data:
+        raise HTTPException(status_code=404, detail="No se encontró la historia.")
 
 
 @app.post("/api/stories")
@@ -821,6 +825,15 @@ async def generate_quiz(request: QuizRequest):
     if not text:
         raise HTTPException(status_code=400, detail="El texto no puede estar vacío.")
 
+    context_flashcard_instruction = (
+        "Para cada pregunta, genera una oración completamente nueva en francés, "
+        "natural y útil para la vida cotidiana (nivel A2-B1), que utilice la misma "
+        "palabra clave o estructura gramatical que causó el error. NO copies la frase "
+        "original del texto. Imagina que estás en Quebec o Francia y necesitas usar "
+        "esa palabra en una situación real. Devuelve esa oración en el campo "
+        "'oracion_contexto' y su traducción al español en 'traduccion_contexto'."
+    )
+
     if request.nivel == "A2":
         level_instruction = (
             "Nivel A2 (Principiante): usa vocabulario básico y comprensión de "
@@ -849,6 +862,7 @@ async def generate_quiz(request: QuizRequest):
             "(breve, en español), tema (etiqueta gramatical o de vocabulario de "
             "máximo 3 palabras; nunca el título), oracion_contexto y "
             "traduccion_contexto. "
+            f"{context_flashcard_instruction} "
             f"Texto: {text}"
         )
     else:
@@ -868,6 +882,7 @@ async def generate_quiz(request: QuizRequest):
             f"Eres un profesor de francés. Lee este texto: '{text}'. Genera exactamente "
             "5 preguntas de comprensión lectora en francés. Para cada pregunta, devuelve un JSON "
             "estricto con esta estructura: "
+            f"{context_flashcard_instruction} "
             '[{"pregunta": "...", "opciones": ["A", "B", "C", "D"], '
             '"respuesta_correcta": "A", "explicacion": "Breve explicación en español '
             'de por qué es la respuesta correcta basada en el texto", '

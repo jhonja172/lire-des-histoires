@@ -574,13 +574,15 @@ function renderStoryList() {
         setStatus("Borrando historia…");
         try {
           await deleteStory(story.id);
+          stories = stories.filter(
+            (savedStory) => String(savedStory.id) !== String(story.id),
+          );
+          renderStoryList();
           if (currentStoryId === String(story.id)) {
             currentStoryId = null;
             currentStoryText = "";
           }
-          if (await loadStories()) {
-            setStatus("Historia borrada.");
-          }
+          setStatus("Historia borrada.");
         } catch (error) {
           deleteButton.disabled = false;
           setStatus(error instanceof Error ? error.message : "No se pudo borrar la historia.", true);

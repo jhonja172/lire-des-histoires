@@ -46,6 +46,11 @@ export async function deleteStory(id) {
   if (!response.ok) {
     throw new Error(await readError(response));
   }
+
+  const result = await response.json();
+  if (result?.deleted !== true) {
+    throw new Error("El servidor no confirmó el borrado de la historia.");
+  }
 }
 
 export async function getStories() {
