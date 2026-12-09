@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import math
 import os
@@ -136,6 +137,10 @@ async def generate_content_with_key_rotation(
 
 class TextRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=5000)
+
+
+class AudioRequest(TextRequest):
+    include_word_boundaries: bool = False
 
 
 class StoryCreateRequest(BaseModel):
@@ -296,7 +301,11 @@ def remove_temp_audio_file(file_path: str) -> None:
         pass
 
 
-async def generate_audio_response(text: str, filename: str):
+async def generate_audio_response(
+    text: str,
+    filename: str,
+    include_word_boundaries: bool = False,
+):
     if not text:
         raise HTTPException(status_code=400, detail="El texto no puede estar vacío.")
 
@@ -304,14 +313,30 @@ async def generate_audio_response(text: str, filename: str):
         file_path = audio_file.name
 
     audio_generated = False
+    word_boundaries = []
     try:
         print(f"Generando audio con edge-tts (voz {EDGE_TTS_VOICE}).")
         communicator = edge_tts.Communicate(
             text,
             EDGE_TTS_VOICE,
-            rate="-15%",
+            rate="+0%",
+            boundary="WordBoundary" if include_word_boundaries else "SentenceBoundary",
         )
-        await communicator.save(file_path)
+        if include_word_boundaries:
+            with open(file_path, "wb") as audio_file:
+                async for chunk in communicator.stream():
+                    if chunk["type"] == "audio":
+                        audio_file.write(chunk["data"])
+                    elif chunk["type"] == "WordBoundary":
+                        word_boundaries.append(
+                            {
+                                "text": chunk["text"],
+                                "start": chunk["offset"] / 10_000_000,
+                                "duration": chunk["duration"] / 10_000_000,
+                            }
+                        )
+        else:
+            await communicator.save(file_path)
         audio_generated = True
     except (EdgeTTSException, OSError, TimeoutError) as error:
         print(f"Error generando audio con edge-tts: {error}")
@@ -327,6 +352,23 @@ async def generate_audio_response(text: str, filename: str):
         remove_temp_audio_file(file_path)
         raise HTTPException(status_code=502, detail="edge-tts devolvió un archivo de audio vacío.")
 
+    if include_word_boundaries:
+        if not word_boundaries:
+            remove_temp_audio_file(file_path)
+            raise HTTPException(
+                status_code=502,
+                detail="edge-tts no devolvió los tiempos de las palabras.",
+            )
+        try:
+            with open(file_path, "rb") as audio_file:
+                audio_base64 = base64.b64encode(audio_file.read()).decode("ascii")
+        finally:
+            remove_temp_audio_file(file_path)
+        return {
+            "audio_base64": audio_base64,
+            "word_boundaries": word_boundaries,
+        }
+
     print("edge-tts generó correctamente el archivo de audio.")
     return FileResponse(
         file_path,
@@ -337,8 +379,12 @@ async def generate_audio_response(text: str, filename: str):
 
 
 @app.post("/api/audio")
-async def generate_audio(request: TextRequest):
-    return await generate_audio_response(request.text.strip(), "historia.mp3")
+async def generate_audio(request: AudioRequest):
+    return await generate_audio_response(
+        request.text.strip(),
+        "historia.mp3",
+        request.include_word_boundaries,
+    )
 
 
 @app.post("/api/audio/palabra")

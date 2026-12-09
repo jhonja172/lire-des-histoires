@@ -165,16 +165,46 @@ async function postApi(path, text, signal) {
   return response.json();
 }
 
-async function postAudio(text, signal) {
+async function postAudio(text, signal, includeWordBoundaries = false) {
   const response = await fetch(`${API_URL}/api/audio`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, rate: "-15%" }),
+    body: JSON.stringify({ text, include_word_boundaries: includeWordBoundaries }),
     signal,
   });
 
   if (!response.ok) {
     throw new Error(await readApiError(response));
+  }
+
+  if (includeWordBoundaries) {
+    const result = await response.json();
+    if (
+      typeof result?.audio_base64 !== "string"
+      || !result.audio_base64
+      || !Array.isArray(result.word_boundaries)
+      || !result.word_boundaries.length
+      || result.word_boundaries.some((boundary) =>
+        typeof boundary?.text !== "string"
+        || !boundary.text.trim()
+        || !Number.isFinite(boundary.start)
+        || boundary.start < 0
+        || !Number.isFinite(boundary.duration)
+        || boundary.duration <= 0)
+    ) {
+      throw new Error("El servidor devolvió tiempos de palabras inválidos.");
+    }
+
+    const audioData = atob(result.audio_base64);
+    const audioBytes = new Uint8Array(audioData.length);
+    for (let index = 0; index < audioData.length; index += 1) {
+      audioBytes[index] = audioData.charCodeAt(index);
+    }
+    const audioBlob = new Blob([audioBytes], { type: "audio/mpeg" });
+    if (!audioBlob.size) {
+      throw new Error("El servidor devolvió un archivo de audio vacío.");
+    }
+    return { audioBlob, wordBoundaries: result.word_boundaries };
   }
 
   const audioBlob = await response.blob();
@@ -203,22 +233,6 @@ function loadAudioMetadata(audio, source) {
     audio.addEventListener("error", onError, { once: true });
     audio.src = source;
     audio.load();
-  });
-}
-
-function estimateWordBoundaries(text, duration) {
-  const words = text.match(/\S+/gu) ?? [];
-  const totalCharacters = words.reduce((total, word) => total + word.length, 0);
-  if (!words.length || !totalCharacters || !Number.isFinite(duration) || duration <= 0) {
-    throw new Error("No se pudo calcular la sincronización de las palabras.");
-  }
-
-  let elapsed = 0;
-  return words.map((word) => {
-    const start = elapsed;
-    const wordDuration = duration * (word.length / totalCharacters);
-    elapsed += wordDuration;
-    return { text: word, start, duration: wordDuration };
   });
 }
 
@@ -1460,7 +1474,11 @@ async function playStory() {
     if (currentAudioUrl && currentAudioText === currentStoryText && !audioPlayer.ended) {
       audioPlayer.playbackRate = Number(speedSelect.value);
     } else {
-      const audioBlob = await postAudio(currentStoryText);
+      const { audioBlob, wordBoundaries } = await postAudio(
+        currentStoryText,
+        undefined,
+        true,
+      );
       stopKaraoke();
       stopKaraoke = () => {};
       if (currentAudioUrl) {
@@ -1469,10 +1487,7 @@ async function playStory() {
       currentAudioUrl = URL.createObjectURL(audioBlob);
       currentAudioText = currentStoryText;
       await loadAudioMetadata(audioPlayer, currentAudioUrl);
-      currentWordBoundaries = estimateWordBoundaries(
-        currentStoryText,
-        audioPlayer.duration,
-      );
+      currentWordBoundaries = wordBoundaries;
       window.wordBoundaries = currentWordBoundaries;
       audioPlayer.currentTime = 0;
       audioPlayer.playbackRate = Number(speedSelect.value);

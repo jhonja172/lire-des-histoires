@@ -34,14 +34,15 @@ export function startKaraoke(wordElements) {
     }
 
     let nextActiveWordIndex = -1;
-    const currentTime = audioPlayer.currentTime;
+    // currentTime uses media-time seconds, so it remains aligned at every playbackRate.
+    const mediaTimeSeconds = audioPlayer.currentTime;
     const wordBoundaries = window.wordBoundaries;
     if (!Array.isArray(wordBoundaries)) {
       return;
     }
     console.log("Array de tiempos:", wordBoundaries);
     for (let index = 0; index < wordBoundaries.length; index += 1) {
-      if (currentTime >= wordBoundaries[index].start) {
+      if (mediaTimeSeconds >= wordBoundaries[index].start) {
         nextActiveWordIndex = index;
       }
     }
