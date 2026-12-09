@@ -37,6 +37,16 @@ app.add_middleware(
 )
 
 EDGE_TTS_VOICE = "fr-CA-AntoineNeural"
+QUEBEC_FRENCH_INSTRUCTION = (
+    "IMPORTANTE: Todo el texto que generes debe estar en francés de Quebec (québécois), "
+    "no en francés de Francia. Utiliza vocabulario y expresiones propias de Quebec. "
+    "Por ejemplo: usa 'courriel' en lugar de 'mail', 'fin de semaine' en lugar de "
+    "'week-end', 'stationnement' en lugar de 'parking', 'magasinage' en lugar de "
+    "'shopping'. Evita los modismos parisinos y el verlan francés. "
+    "Si una tarea solicita explícitamente traducciones, explicaciones o feedback en "
+    "español, conserva esos campos en español; todo el contenido en francés debe ser "
+    "québécois."
+)
 GEMINI_API_KEYS = [
     key.strip()
     for key in os.environ.get("GEMINI_API_KEYS", "").split(",")
@@ -67,6 +77,7 @@ async def generate_content_with_key_rotation(
     api_version=None,
     timeout_seconds=None,
 ):
+    prompt = f"{QUEBEC_FRENCH_INSTRUCTION}\n\n{prompt}"
     if not GEMINI_API_KEYS:
         get_next_gemini_api_key()
 
