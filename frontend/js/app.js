@@ -677,21 +677,28 @@ async function lookupWord(wordElement) {
     if (!response.ok) {
       throw new Error(await readApiError(response));
     }
-    const result = await response.json();
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error("El servidor no devolvió un JSON válido.");
+    }
     if (
-      typeof result?.traduccion !== "string"
-      || !result.traduccion.trim()
-      || typeof result.oracion_contexto !== "string"
-      || !result.oracion_contexto.trim()
-      || typeof result.traduccion_contexto !== "string"
-      || !result.traduccion_contexto.trim()
+      typeof data?.traduccion !== "string"
+      || !data.traduccion.trim()
+      || typeof data.oracion_contexto !== "string"
+      || !data.oracion_contexto.trim()
+      || typeof data.traduccion_contexto !== "string"
+      || !data.traduccion_contexto.trim()
     ) {
-      throw new Error("El servidor devolvió una respuesta de palabra inválida.");
+      throw new Error(
+        "Respuesta incompleta: se esperaban traduccion, oracion_contexto y traduccion_contexto.",
+      );
     }
     if (!controller.signal.aborted) {
-      currentDictionaryTranslation = result.traduccion.trim();
-      currentDictionaryContextSentence = result.oracion_contexto.trim();
-      currentDictionaryContextTranslation = result.traduccion_contexto.trim();
+      currentDictionaryTranslation = data.traduccion.trim();
+      currentDictionaryContextSentence = data.oracion_contexto.trim();
+      currentDictionaryContextTranslation = data.traduccion_contexto.trim();
       modalTranslation.textContent = currentDictionaryTranslation;
       saveDictionaryFlashcardButton.disabled = false;
     }

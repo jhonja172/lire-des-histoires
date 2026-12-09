@@ -1101,8 +1101,16 @@ async def translate_word(palabra: str = Query(..., min_length=1, max_length=200)
     if not response.text or not response.text.strip():
         raise HTTPException(status_code=502, detail="Gemini no devolvió una traducción.")
 
+    cleaned_response = response.text.strip()
+    if cleaned_response.startswith("```"):
+        cleaned_response = cleaned_response[3:].lstrip()
+        if cleaned_response[:4].lower() == "json":
+            cleaned_response = cleaned_response[4:].lstrip()
+        if cleaned_response.endswith("```"):
+            cleaned_response = cleaned_response[:-3].rstrip()
+
     try:
-        result = json.loads(response.text)
+        result = json.loads(cleaned_response)
     except json.JSONDecodeError as error:
         raise HTTPException(
             status_code=502,
