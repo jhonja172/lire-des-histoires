@@ -252,7 +252,7 @@ def insert_story(content: str, nivel: str) -> dict:
     return response.data[0]
 
 
-def remove_story(story_id: UUID) -> None:
+def remove_story(story_id: int) -> None:
     try:
         response = (
             get_stories_table()
@@ -283,7 +283,8 @@ async def create_story(request: StoryCreateRequest):
 
 
 @app.delete("/api/stories/{story_id}")
-async def delete_story(story_id: UUID):
+async def delete_story(story_id: int):
+    print(f"Solicitud para borrar historia recibida: story_id={story_id}")
     await run_in_threadpool(remove_story, story_id)
     return {"deleted": True}
 
