@@ -136,6 +136,76 @@ let activeQuizAudioButton = null;
 let flashcardAttemptSaved = false;
 let flashcardAttemptRating = null;
 
+const STORY_PROGRESS_KEY = "story_progress";
+const FLASHCARD_INDEX_KEY = "flashcard_index";
+
+function saveStoryProgress() {
+  if (!currentStoryId) {
+    return;
+  }
+
+  try {
+    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify({
+      storyId: currentStoryId,
+      scrollY: window.scrollY,
+      readerScrollTop: readerLines.scrollTop,
+      audioTime: Number.isFinite(audioPlayer.currentTime) ? audioPlayer.currentTime : 0,
+    }));
+  } catch {
+    // localStorage can be unavailable in private or restricted browsing contexts.
+  }
+}
+
+function clearStoryProgress() {
+  try {
+    localStorage.removeItem(STORY_PROGRESS_KEY);
+  } catch {
+    // localStorage can be unavailable in private or restricted browsing contexts.
+  }
+}
+
+function getSavedStoryProgress() {
+  try {
+    const saved = localStorage.getItem(STORY_PROGRESS_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveFlashcardIndex() {
+  try {
+    if (!flashcards.length) {
+      localStorage.removeItem(FLASHCARD_INDEX_KEY);
+      return;
+    }
+    localStorage.setItem(FLASHCARD_INDEX_KEY, String(currentFlashcardIndex));
+  } catch {
+    // localStorage can be unavailable in private or restricted browsing contexts.
+  }
+}
+
+function clearFlashcardIndex() {
+  try {
+    localStorage.removeItem(FLASHCARD_INDEX_KEY);
+  } catch {
+    // localStorage can be unavailable in private or restricted browsing contexts.
+  }
+}
+
+function getSavedFlashcardIndex() {
+  try {
+    const saved = localStorage.getItem(FLASHCARD_INDEX_KEY);
+    if (saved === null) {
+      return null;
+    }
+    const index = Number(saved);
+    return Number.isInteger(index) && index >= 0 ? index : null;
+  } catch {
+    return null;
+  }
+}
+
 async function readApiError(response) {
   const body = await response.text();
   if (!body) {
@@ -606,6 +676,7 @@ function renderStoryList() {
           if (currentStoryId === String(story.id)) {
             currentStoryId = null;
             currentStoryText = "";
+            clearStoryProgress();
           }
           setStatus("Historia borrada.");
         } catch (error) {
@@ -930,6 +1001,7 @@ function openStory(story) {
   stopCurrentAudio();
   currentStoryText = story.content.trim();
   currentStoryId = story.id ? String(story.id) : null;
+  saveStoryProgress();
   readerTitle.textContent = storyTitle(story.content);
   readerLines.replaceChildren();
   wordElements = [];
@@ -1345,7 +1417,7 @@ function stopFlashcardAudio() {
   flashcardAudioUrl = null;
 }
 
-function renderCurrentFlashcard() {
+function renderCurrentFlashcard(persistIndex = true) {
   const flashcard = flashcards[currentFlashcardIndex];
   flashcardAttemptSaved = false;
   flashcardAttemptRating = null;
@@ -1372,6 +1444,9 @@ function renderCurrentFlashcard() {
   flashcardRatingButtons.hidden = true;
   for (const ratingButton of flashcardRatingButtons.querySelectorAll("button")) {
     ratingButton.disabled = false;
+  }
+  if (persistIndex) {
+    saveFlashcardIndex();
   }
 }
 
@@ -1412,11 +1487,20 @@ async function openFlashcards() {
   showScreen("flashcards");
   flashcards = [];
   currentFlashcardIndex = 0;
-  renderCurrentFlashcard();
+  renderCurrentFlashcard(false);
   setStatus("Cargando flashcards…");
 
   try {
     flashcards = await getFlashcards();
+    if (!flashcards.length) {
+      currentFlashcardIndex = 0;
+      clearFlashcardIndex();
+    } else {
+      const savedIndex = getSavedFlashcardIndex();
+      currentFlashcardIndex = savedIndex === null
+        ? 0
+        : Math.min(savedIndex, flashcards.length - 1);
+    }
     renderCurrentFlashcard();
     setStatus(flashcards.length ? "" : "Guarda frases traducidas desde la biblioteca para estudiar.");
   } catch (error) {
@@ -1530,6 +1614,7 @@ openStatisticsCard.addEventListener("keydown", (event) => {
   }
 });
 backHomeFromStatisticsButton.addEventListener("click", () => {
+  clearStoryProgress();
   showScreen("home");
   setStatus("");
 });
@@ -1546,11 +1631,13 @@ quizFromReaderButton.addEventListener("click", () => {
 });
 backHomeFromLibraryButton.addEventListener("click", () => {
   stopFlashcardAudio();
+  clearStoryProgress();
   showScreen("home");
   setStatus("");
 });
 backHomeFromFlashcardsButton.addEventListener("click", () => {
   stopFlashcardAudio();
+  clearFlashcardIndex();
   showScreen("home");
   setStatus("");
 });
@@ -1559,6 +1646,7 @@ function returnHomeFromQuiz() {
   quizRequestController?.abort();
   quizRequestController = null;
   stopQuizAudio();
+  clearStoryProgress();
   showScreen("home");
   setStatus("");
 }
@@ -1588,6 +1676,7 @@ backToLibraryButton.addEventListener("click", () => {
   closeDictionaryModal();
   stopCurrentAudio();
   stopFlashcardAudio();
+  clearStoryProgress();
   showScreen("library");
   void loadStories();
   setStatus("");
@@ -1819,9 +1908,81 @@ document.querySelector(".brand").addEventListener("click", (event) => {
   closeDictionaryModal();
   stopCurrentAudio();
   stopFlashcardAudio();
+  clearStoryProgress();
+  clearFlashcardIndex();
   showScreen("home");
   setStatus("");
 });
 
-showScreen("home");
-setStatus("");
+window.addEventListener("scroll", () => {
+  if (!readerScreen.hidden) {
+    saveStoryProgress();
+  }
+});
+
+window.addEventListener("beforeunload", () => {
+  if (!readerScreen.hidden) {
+    saveStoryProgress();
+  }
+});
+
+readerLines.addEventListener("scroll", () => {
+  if (!readerScreen.hidden) {
+    saveStoryProgress();
+  }
+});
+
+audioPlayer.addEventListener("timeupdate", () => {
+  if (!readerScreen.hidden && currentStoryId) {
+    saveStoryProgress();
+  }
+});
+
+async function restoreSavedStory() {
+  const savedProgress = getSavedStoryProgress();
+  if (!savedProgress?.storyId) {
+    showScreen("home");
+    setStatus("");
+    return;
+  }
+
+  try {
+    stories = await getStories();
+    const story = stories.find((item) => String(item.id) === String(savedProgress.storyId));
+    if (!story) {
+      clearStoryProgress();
+      showScreen("home");
+      setStatus("");
+      return;
+    }
+
+    openStory(story);
+    window.requestAnimationFrame(() => {
+      readerLines.scrollTop = Number.isFinite(savedProgress.readerScrollTop)
+        ? savedProgress.readerScrollTop
+        : 0;
+      window.scrollTo({
+        top: Number.isFinite(savedProgress.scrollY) ? savedProgress.scrollY : 0,
+        behavior: "auto",
+      });
+    });
+
+    const savedAudioTime = Number(savedProgress.audioTime);
+    if (Number.isFinite(savedAudioTime) && savedAudioTime > 0) {
+      const restoreAudioTime = () => {
+        if (audioPlayer.readyState >= 1) {
+          audioPlayer.currentTime = savedAudioTime;
+        }
+      };
+      audioPlayer.addEventListener("loadedmetadata", restoreAudioTime, { once: true });
+      // If an audio element is already loaded, apply the saved position now.
+      restoreAudioTime();
+    }
+  } catch {
+    clearStoryProgress();
+    showScreen("home");
+    setStatus("No se pudo restaurar la historia guardada.", true);
+  }
+}
+
+void restoreSavedStory();
