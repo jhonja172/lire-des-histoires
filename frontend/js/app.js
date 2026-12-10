@@ -112,6 +112,8 @@ let wordElements = [];
 let flashcards = [];
 let currentFlashcardIndex = 0;
 let flashcardAudioUrl = null;
+let savedFlashcardIndex = 0;
+let flashcardIndexInitialized = false;
 let stopKaraoke = () => {};
 let translationController = null;
 let wordLookupController = null;
@@ -205,9 +207,11 @@ function saveFlashcardIndex() {
   try {
     if (!flashcards.length) {
       localStorage.removeItem(FLASHCARD_INDEX_KEY);
+      savedFlashcardIndex = 0;
       return;
     }
     localStorage.setItem(FLASHCARD_INDEX_KEY, String(currentFlashcardIndex));
+    savedFlashcardIndex = currentFlashcardIndex;
   } catch {
     // localStorage can be unavailable in private or restricted browsing contexts.
   }
@@ -219,6 +223,8 @@ function clearFlashcardIndex() {
   } catch {
     // localStorage can be unavailable in private or restricted browsing contexts.
   }
+  savedFlashcardIndex = 0;
+  flashcardIndexInitialized = true;
 }
 
 function getSavedFlashcardIndex() {
@@ -232,6 +238,17 @@ function getSavedFlashcardIndex() {
   } catch {
     return null;
   }
+}
+
+function initializeFlashcardIndex() {
+  if (flashcardIndexInitialized) {
+    return;
+  }
+
+  flashcardIndexInitialized = true;
+  const savedIndex = getSavedFlashcardIndex();
+  savedFlashcardIndex = savedIndex === null ? 0 : savedIndex;
+  currentFlashcardIndex = savedFlashcardIndex;
 }
 
 async function readApiError(response) {
@@ -1493,7 +1510,12 @@ async function removeCurrentFlashcard() {
   try {
     await deleteFlashcard(flashcard.id);
     flashcards.splice(currentFlashcardIndex, 1);
-    currentFlashcardIndex = Math.min(currentFlashcardIndex, flashcards.length - 1);
+    if (!flashcards.length) {
+      currentFlashcardIndex = 0;
+      clearFlashcardIndex();
+    } else {
+      currentFlashcardIndex = Math.min(currentFlashcardIndex, flashcards.length - 1);
+    }
     renderCurrentFlashcard();
     setStatus("Flashcard eliminada.");
   } catch (error) {
@@ -1504,6 +1526,7 @@ async function removeCurrentFlashcard() {
 }
 
 async function openFlashcards() {
+  initializeFlashcardIndex();
   translationController?.abort();
   closeDictionaryModal();
   stopCurrentAudio();
@@ -1516,7 +1539,7 @@ async function openFlashcards() {
   audioPlayer.load();
   showScreen("flashcards");
   flashcards = [];
-  currentFlashcardIndex = 0;
+  currentFlashcardIndex = savedFlashcardIndex;
   renderCurrentFlashcard(false);
   setStatus("Cargando flashcards…");
 
@@ -1524,11 +1547,11 @@ async function openFlashcards() {
     flashcards = await getFlashcards();
     if (!flashcards.length) {
       currentFlashcardIndex = 0;
+      savedFlashcardIndex = 0;
       clearFlashcardIndex();
     } else {
-      const savedIndex = getSavedFlashcardIndex();
-      currentFlashcardIndex = savedIndex !== null && savedIndex < flashcards.length
-        ? savedIndex
+      currentFlashcardIndex = savedFlashcardIndex < flashcards.length
+        ? savedFlashcardIndex
         : 0;
     }
     renderCurrentFlashcard();
@@ -1780,11 +1803,13 @@ flashcardNextButton.addEventListener("click", () => {
   if (currentFlashcardIndex >= flashcards.length - 1) {
     clearFlashcardIndex();
     currentFlashcardIndex = 0;
+    savedFlashcardIndex = 0;
     setStatus("Completaste todas las flashcards.");
     renderCurrentFlashcard(false);
     return;
   } else {
     currentFlashcardIndex += 1;
+    savedFlashcardIndex = currentFlashcardIndex;
   }
 
   renderCurrentFlashcard();
@@ -2064,8 +2089,10 @@ async function restoreSavedStory() {
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
+    initializeFlashcardIndex();
     void restoreSavedStory();
   }, { once: true });
 } else {
+  initializeFlashcardIndex();
   void restoreSavedStory();
 }
