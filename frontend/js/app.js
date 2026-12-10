@@ -64,6 +64,8 @@ const storyForm = document.querySelector("#story-form");
 const storyText = document.querySelector("#story-text");
 const storyLevel = document.querySelector("#story-level");
 const saveButton = document.querySelector("#save-button");
+const storyWordCount = document.querySelector("#story-word-count");
+const STORY_WORD_LIMIT = 600;
 const readerTitle = document.querySelector("#reader-title");
 const readerLines = document.querySelector("#reader-lines");
 const playButton = document.querySelector("#play-button");
@@ -142,6 +144,9 @@ async function readApiError(response) {
 
   try {
     const details = JSON.parse(body);
+    if (typeof details?.error === "string") {
+      return details.error;
+    }
     if (typeof details?.detail === "string") {
       return details.detail;
     }
@@ -473,6 +478,10 @@ function renderFlashcardStatistics(flashcardsStats) {
   const masteryPercentage = flashcardsStats.total_tarjetas
     ? flashcardsStats.tarjetas_dominadas / flashcardsStats.total_tarjetas * 100
     : 0;
+  const masteryPercentageElement = document.getElementById("statistics-mastery-percentage");
+  if (masteryPercentageElement) {
+    masteryPercentageElement.textContent = formatPercentage(masteryPercentage);
+  }
   statisticsMasteryFill.style.width = `${masteryPercentage}%`;
   statisticsMasteryMeter.setAttribute("aria-valuenow", String(masteryPercentage));
   statisticsMasteryMeter.setAttribute("aria-valuetext", formatPercentage(masteryPercentage));
@@ -1569,6 +1578,7 @@ startQuizButton.addEventListener("click", () => {
 });
 addTextButton.addEventListener("click", () => {
   showScreen("add");
+  updateStoryWordCount();
   storyText.focus();
 });
 
@@ -1588,6 +1598,21 @@ cancelAddButton.addEventListener("click", () => {
   setStatus("");
 });
 
+function updateStoryWordCount() {
+  const wordCount = storyText.value.trim()
+    ? storyText.value.trim().split(/\s+/u).length
+    : 0;
+  const exceedsLimit = wordCount > STORY_WORD_LIMIT;
+  storyWordCount.textContent = exceedsLimit
+    ? `El límite es de 600 palabras — ${wordCount} / ${STORY_WORD_LIMIT} palabras`
+    : `${wordCount} / ${STORY_WORD_LIMIT} palabras`;
+  storyWordCount.dataset.state = exceedsLimit ? "error" : "";
+  saveButton.disabled = exceedsLimit;
+  return exceedsLimit;
+}
+
+storyText.addEventListener("input", updateStoryWordCount);
+
 storyForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const content = storyText.value.trim();
@@ -1597,12 +1622,18 @@ storyForm.addEventListener("submit", async (event) => {
     storyText.focus();
     return;
   }
+  if (updateStoryWordCount()) {
+    setStatus("El límite es de 600 palabras", true);
+    storyText.focus();
+    return;
+  }
 
   saveButton.disabled = true;
   setStatus("Guardando texto…");
   try {
     await saveStory(content, nivel);
     storyText.value = "";
+    updateStoryWordCount();
     showScreen("library");
     const refreshed = await loadStories();
     if (refreshed) {

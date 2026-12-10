@@ -11,7 +11,8 @@ async function readError(response) {
 
   try {
     const details = JSON.parse(body);
-    return details?.detail
+    return details?.error
+      ?? details?.detail
       ?? details?.message
       ?? details?.details
       ?? details?.hint

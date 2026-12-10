@@ -21,7 +21,7 @@ from google.genai import errors
 from google.genai import types
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -294,6 +294,11 @@ async def create_story(request: StoryCreateRequest):
     content = request.content.strip()
     if not content:
         raise HTTPException(status_code=400, detail="El texto de la historia no puede estar vacío.")
+    if len(content.split()) > 600:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "La historia excede el límite de 600 palabras"},
+        )
     story = await run_in_threadpool(insert_story, content, request.nivel)
     return {"story": story}
 
@@ -772,14 +777,18 @@ def read_attempt_statistics() -> dict:
     )
 
     top_quiz_topics = sorted(
-        topic_totals,
+        (
+            topic
+            for topic, total in topic_totals.items()
+            if total >= 3
+        ),
         key=lambda topic: (-topic_totals[topic], topic.casefold()),
     )[:5]
     weakest_quiz_topics = sorted(
         (
             topic
             for topic in topic_totals
-            if topic_totals[topic] > topic_correct[topic]
+            if topic_totals[topic] - topic_correct[topic] >= 3
         ),
         key=lambda topic: (
             -(topic_totals[topic] - topic_correct[topic]),
@@ -834,11 +843,19 @@ def read_attempt_statistics() -> dict:
             "total_repasadas": total_flashcard_reviews,
             "tarjetas_dificiles": [
                 {
-                    "frente": card["frente"],
+                    "frente": (
+                        card["frente"][:40].rstrip() + "…"
+                        if len(card["frente"]) > 40
+                        else card["frente"]
+                    ),
                     "fallos": card["fallos"],
                     "nivel_dominio": card["nivel_dominio"],
                 }
-                for card in ranked_cards[:3]
+                for card in [
+                    item
+                    for item in ranked_cards
+                    if item["fallos"] > 0
+                ][:3]
             ],
         },
     }
