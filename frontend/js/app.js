@@ -138,19 +138,31 @@ let flashcardAttemptRating = null;
 
 const STORY_PROGRESS_KEY = "story_progress";
 const FLASHCARD_INDEX_KEY = "flashcard_index";
+const STORY_ID_KEY = "story_id";
+const STORY_SCROLL_KEY = "story_scroll";
+const STORY_AUDIO_TIME_KEY = "story_audio_time";
+let pendingSavedAudioTime = 0;
+let lastStoryProgressSave = 0;
+
+const flashcardNextButton = document.querySelector("#flashcard-next-button");
 
 function saveStoryProgress() {
   if (!currentStoryId) {
     return;
   }
 
+  const progress = {
+    storyId: currentStoryId,
+    scrollY: window.scrollY,
+    readerScrollTop: readerLines.scrollTop,
+    audioTime: Number.isFinite(audioPlayer.currentTime) ? audioPlayer.currentTime : 0,
+  };
+
   try {
-    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify({
-      storyId: currentStoryId,
-      scrollY: window.scrollY,
-      readerScrollTop: readerLines.scrollTop,
-      audioTime: Number.isFinite(audioPlayer.currentTime) ? audioPlayer.currentTime : 0,
-    }));
+    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify(progress));
+    localStorage.setItem(STORY_ID_KEY, currentStoryId);
+    localStorage.setItem(STORY_SCROLL_KEY, String(progress.scrollY));
+    localStorage.setItem(STORY_AUDIO_TIME_KEY, String(progress.audioTime));
   } catch {
     // localStorage can be unavailable in private or restricted browsing contexts.
   }
@@ -159,6 +171,9 @@ function saveStoryProgress() {
 function clearStoryProgress() {
   try {
     localStorage.removeItem(STORY_PROGRESS_KEY);
+    localStorage.removeItem(STORY_ID_KEY);
+    localStorage.removeItem(STORY_SCROLL_KEY);
+    localStorage.removeItem(STORY_AUDIO_TIME_KEY);
   } catch {
     // localStorage can be unavailable in private or restricted browsing contexts.
   }
@@ -167,7 +182,20 @@ function clearStoryProgress() {
 function getSavedStoryProgress() {
   try {
     const saved = localStorage.getItem(STORY_PROGRESS_KEY);
-    return saved ? JSON.parse(saved) : null;
+    if (saved) {
+      return JSON.parse(saved);
+    }
+
+    const storyId = localStorage.getItem(STORY_ID_KEY);
+    if (!storyId) {
+      return null;
+    }
+    return {
+      storyId,
+      scrollY: Number(localStorage.getItem(STORY_SCROLL_KEY) || 0),
+      readerScrollTop: Number(localStorage.getItem(STORY_SCROLL_KEY) || 0),
+      audioTime: Number(localStorage.getItem(STORY_AUDIO_TIME_KEY) || 0),
+    };
   } catch {
     return null;
   }
@@ -993,7 +1021,7 @@ function stopCurrentAudio() {
   playButton.querySelector("span").textContent = "▶";
 }
 
-function openStory(story) {
+function openStory(story, options = {}) {
   translationController?.abort();
   wordLookupController?.abort();
   translateButton.disabled = false;
@@ -1001,7 +1029,9 @@ function openStory(story) {
   stopCurrentAudio();
   currentStoryText = story.content.trim();
   currentStoryId = story.id ? String(story.id) : null;
-  saveStoryProgress();
+  if (!options.restoring) {
+    saveStoryProgress();
+  }
   readerTitle.textContent = storyTitle(story.content);
   readerLines.replaceChildren();
   wordElements = [];
@@ -1497,9 +1527,9 @@ async function openFlashcards() {
       clearFlashcardIndex();
     } else {
       const savedIndex = getSavedFlashcardIndex();
-      currentFlashcardIndex = savedIndex === null
-        ? 0
-        : Math.min(savedIndex, flashcards.length - 1);
+      currentFlashcardIndex = savedIndex !== null && savedIndex < flashcards.length
+        ? savedIndex
+        : 0;
     }
     renderCurrentFlashcard();
     setStatus(flashcards.length ? "" : "Guarda frases traducidas desde la biblioteca para estudiar.");
@@ -1582,7 +1612,12 @@ async function playStory() {
       await loadAudioMetadata(audioPlayer, currentAudioUrl);
       currentWordBoundaries = wordBoundaries;
       window.wordBoundaries = currentWordBoundaries;
-      audioPlayer.currentTime = 0;
+      if (pendingSavedAudioTime > 0) {
+        audioPlayer.currentTime = pendingSavedAudioTime;
+        pendingSavedAudioTime = 0;
+      } else {
+        audioPlayer.currentTime = 0;
+      }
       audioPlayer.playbackRate = Number(speedSelect.value);
       stopKaraoke = startKaraoke(wordElements);
     }
@@ -1737,6 +1772,23 @@ storyForm.addEventListener("submit", async (event) => {
 
 playButton.addEventListener("click", playStory);
 flashcardAudioButton.addEventListener("click", playFlashcardAudio);
+flashcardNextButton.addEventListener("click", () => {
+  if (!flashcards.length) {
+    return;
+  }
+
+  if (currentFlashcardIndex >= flashcards.length - 1) {
+    clearFlashcardIndex();
+    currentFlashcardIndex = 0;
+    setStatus("Completaste todas las flashcards.");
+    renderCurrentFlashcard(false);
+    return;
+  } else {
+    currentFlashcardIndex += 1;
+  }
+
+  renderCurrentFlashcard();
+});
 deleteFlashcardButton.addEventListener("click", () => {
   void removeCurrentFlashcard();
 });
@@ -1916,6 +1968,11 @@ document.querySelector(".brand").addEventListener("click", (event) => {
 
 window.addEventListener("scroll", () => {
   if (!readerScreen.hidden) {
+    const now = Date.now();
+    if (now - lastStoryProgressSave < 5000) {
+      return;
+    }
+    lastStoryProgressSave = now;
     saveStoryProgress();
   }
 });
@@ -1928,11 +1985,27 @@ window.addEventListener("beforeunload", () => {
 
 readerLines.addEventListener("scroll", () => {
   if (!readerScreen.hidden) {
+    const now = Date.now();
+    if (now - lastStoryProgressSave < 5000) {
+      return;
+    }
+    lastStoryProgressSave = now;
     saveStoryProgress();
   }
 });
 
 audioPlayer.addEventListener("timeupdate", () => {
+  if (!readerScreen.hidden && currentStoryId && !audioPlayer.paused) {
+    const now = Date.now();
+    if (now - lastStoryProgressSave < 5000) {
+      return;
+    }
+    lastStoryProgressSave = now;
+    saveStoryProgress();
+  }
+});
+
+audioPlayer.addEventListener("pause", () => {
   if (!readerScreen.hidden && currentStoryId) {
     saveStoryProgress();
   }
@@ -1956,7 +2029,11 @@ async function restoreSavedStory() {
       return;
     }
 
-    openStory(story);
+    openStory(story, { restoring: true });
+    pendingSavedAudioTime = Number(savedProgress.audioTime);
+    if (!Number.isFinite(pendingSavedAudioTime) || pendingSavedAudioTime < 0) {
+      pendingSavedAudioTime = 0;
+    }
     window.requestAnimationFrame(() => {
       readerLines.scrollTop = Number.isFinite(savedProgress.readerScrollTop)
         ? savedProgress.readerScrollTop
@@ -1985,4 +2062,10 @@ async function restoreSavedStory() {
   }
 }
 
-void restoreSavedStory();
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => {
+    void restoreSavedStory();
+  }, { once: true });
+} else {
+  void restoreSavedStory();
+}
