@@ -267,13 +267,13 @@ function advanceFlashcard() {
 
   if (currentFlashcardIndex >= flashcards.length - 1) {
     clearFlashcardIndex();
-    setCurrentFlashcardIndex(0);
-    flashcardCount.textContent = `Frase 1 de ${flashcards.length}`;
+    currentFlashcardIndex = 0;
+    savedFlashcardIndex = 0;
     setStatus("Completaste todas las flashcards.");
+    renderCurrentFlashcard(false);
+    return;
   } else {
-    const nextIndex = currentFlashcardIndex + 1;
-    setCurrentFlashcardIndex(nextIndex);
-    flashcardCount.textContent = `Frase ${nextIndex + 1} de ${flashcards.length}`;
+    setCurrentFlashcardIndex(currentFlashcardIndex + 1);
   }
 
   renderCurrentFlashcard(true);
@@ -1515,11 +1515,8 @@ function renderCurrentFlashcard(persistIndex = true) {
   flashcardAudioButton.disabled = false;
   flashcardsEmpty.hidden = Boolean(flashcard);
   flashcardPanel.hidden = !flashcard;
-  const currentPosition = flashcards.length
-    ? Math.min(currentFlashcardIndex + 1, flashcards.length)
-    : 0;
   flashcardCount.textContent = flashcard
-    ? `Frase ${currentPosition} de ${flashcards.length}`
+    ? `Frase ${currentFlashcardIndex + 1} de ${flashcards.length}`
     : "";
   flashcardFrench.textContent = flashcard?.frase_francesa ?? "";
   flashcardAnswer.value = "";
@@ -1938,10 +1935,12 @@ flashcardRatingButtons.addEventListener("click", async (event) => {
     if (result.days_until_review > 0) {
       flashcards.splice(currentFlashcardIndex, 1);
       if (currentFlashcardIndex >= flashcards.length) {
-        currentFlashcardIndex = 0;
+        setCurrentFlashcardIndex(0);
+      } else if (flashcards.length) {
+        setCurrentFlashcardIndex(currentFlashcardIndex);
       }
     } else if (flashcards.length > 1) {
-      currentFlashcardIndex = (currentFlashcardIndex + 1) % flashcards.length;
+      setCurrentFlashcardIndex((currentFlashcardIndex + 1) % flashcards.length);
     }
 
     window.setTimeout(() => {
