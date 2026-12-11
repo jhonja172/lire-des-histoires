@@ -250,8 +250,11 @@ function setCurrentFlashcardIndex(index) {
     return;
   }
 
-  currentFlashcardIndex = Number.isInteger(index) && index >= 0 && index < flashcards.length
-    ? index
+  const nextIndex = typeof index === "function"
+    ? index(currentFlashcardIndex)
+    : index;
+  currentFlashcardIndex = Number.isInteger(nextIndex) && nextIndex >= 0
+    ? nextIndex
     : 0;
   savedFlashcardIndex = currentFlashcardIndex;
 
@@ -267,16 +270,11 @@ function advanceFlashcard() {
     return;
   }
 
-  if (totalTarjetas > 0 && currentFlashcardIndex >= totalTarjetas - 1) {
-    clearFlashcardIndex();
-    currentFlashcardIndex = 0;
-    savedFlashcardIndex = 0;
-    setStatus("Completaste todas las flashcards.");
-    renderCurrentFlashcard(false);
-    return;
-  } else {
-    setCurrentFlashcardIndex(currentFlashcardIndex + 1);
-  }
+  setCurrentFlashcardIndex((previousIndex) =>
+    previousIndex + 1 < flashcards.length
+      ? previousIndex + 1
+      : 0
+  );
 
   renderCurrentFlashcard(true);
 }
@@ -1957,15 +1955,11 @@ flashcardRatingButtons.addEventListener("click", async (event) => {
       : `Próximo repaso en ${result.days_until_review} día${result.days_until_review === 1 ? "" : "s"}.`;
     flashcardFeedback.dataset.state = "correct";
 
-    flashcards.splice(currentFlashcardIndex, 1);
-    totalTarjetas = flashcards.length;
-    if (flashcards.length) {
-      setCurrentFlashcardIndex(Math.min(currentFlashcardIndex, flashcards.length - 1));
-    } else {
-      clearFlashcardIndex();
-      currentFlashcardIndex = 0;
-      savedFlashcardIndex = 0;
-    }
+    setCurrentFlashcardIndex((previousIndex) =>
+      flashcards.length
+        ? (previousIndex + 1) % flashcards.length
+        : 0
+    );
 
     window.setTimeout(() => {
       renderCurrentFlashcard();

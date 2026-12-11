@@ -595,18 +595,32 @@ async def schedule_flashcard(request: FlashcardScheduleRequest):
     }
 
     try:
-        updated_rows = json.loads(
-            await run_in_threadpool(
-                supabase_request,
-                update_query,
-                "PATCH",
-                payload,
+        supabase_url = os.environ.get("SUPABASE_URL")
+        service_role_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+        if not supabase_url or not service_role_key:
+            raise HTTPException(
+                status_code=500,
+                detail="El backend requiere SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.",
             )
+
+        update_result = await run_in_threadpool(
+            lambda: create_client(supabase_url, service_role_key)
+            .table("flashcards")
+            .update(payload)
+            .eq("id", request.flashcard_id)
+            .execute()
         )
-    except json.JSONDecodeError as error:
+        updated_rows = update_result.data or []
+        print(
+            f"Supabase UPDATE flashcard id={request.flashcard_id}: "
+            f"filas={len(updated_rows)}, intervalo_dias={new_interval}, "
+            f"factor_facilidad={round(new_factor, 2)}, "
+            f"proximo_repaso={next_review.isoformat()}"
+        )
+    except Exception as error:
         raise HTTPException(
             status_code=502,
-            detail="Supabase devolvió una respuesta inválida al programar el repaso.",
+            detail=f"No se pudo ejecutar el UPDATE de la flashcard: {error}",
         ) from error
 
     if not isinstance(updated_rows, list) or not updated_rows:
