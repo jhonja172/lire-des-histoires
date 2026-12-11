@@ -260,6 +260,25 @@ function setCurrentFlashcardIndex(index) {
   }
 }
 
+function advanceFlashcard() {
+  if (!flashcards.length) {
+    return;
+  }
+
+  if (currentFlashcardIndex >= flashcards.length - 1) {
+    clearFlashcardIndex();
+    setCurrentFlashcardIndex(0);
+    flashcardCount.textContent = `Frase 1 de ${flashcards.length}`;
+    setStatus("Completaste todas las flashcards.");
+  } else {
+    const nextIndex = currentFlashcardIndex + 1;
+    setCurrentFlashcardIndex(nextIndex);
+    flashcardCount.textContent = `Frase ${nextIndex + 1} de ${flashcards.length}`;
+  }
+
+  renderCurrentFlashcard(true);
+}
+
 function initializeFlashcardIndex() {
   if (flashcardIndexInitialized) {
     return;
@@ -1824,20 +1843,7 @@ storyForm.addEventListener("submit", async (event) => {
 playButton.addEventListener("click", playStory);
 flashcardAudioButton.addEventListener("click", playFlashcardAudio);
 flashcardNextButton.addEventListener("click", () => {
-  if (!flashcards.length) {
-    return;
-  }
-
-  if (currentFlashcardIndex >= flashcards.length - 1) {
-    clearFlashcardIndex();
-    setCurrentFlashcardIndex(0);
-    setStatus("Completaste todas las flashcards.");
-    renderCurrentFlashcard(false);
-    return;
-  }
-
-  setCurrentFlashcardIndex(currentFlashcardIndex + 1);
-  renderCurrentFlashcard();
+  advanceFlashcard();
 });
 deleteFlashcardButton.addEventListener("click", () => {
   void removeCurrentFlashcard();
