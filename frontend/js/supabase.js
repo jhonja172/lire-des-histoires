@@ -47,9 +47,11 @@ export async function saveFlashcard(french, spanish) {
 }
 
 export async function getFlashcards() {
+  const today = new Date().toISOString();
   const query = new URLSearchParams({
-    select: "id,frase_francesa,traduccion_espanola,created_at,nivel_dominio,proximo_repaso",
-    order: "created_at.desc",
+    select: "id,frase_francesa,traduccion_espanola,created_at,nivel_dominio,intervalo_dias,factor_facilidad,proximo_repaso",
+    "proximo_repaso": `lte.${today}`,
+    order: "proximo_repaso.asc",
   });
   const response = await fetch(`${TABLE_URL}?${query}`, {
     headers: getHeaders(),
@@ -64,6 +66,48 @@ export async function getFlashcards() {
     throw new Error("Supabase devolvió una lista de flashcards inválida.");
   }
   return flashcards;
+}
+
+export async function getFlashcardsWithCount() {
+  const today = new Date().toISOString();
+  const query = new URLSearchParams({
+    select: "id,frase_francesa,traduccion_espanola,created_at,nivel_dominio,intervalo_dias,factor_facilidad,proximo_repaso",
+    "proximo_repaso": `lte.${today}`,
+    order: "proximo_repaso.asc",
+  });
+  const listResponse = await fetch(`${TABLE_URL}?${query}`, {
+    headers: getHeaders(),
+  });
+  if (!listResponse.ok) {
+    throw new Error(await readError(listResponse));
+  }
+
+  const flashcards = await listResponse.json();
+  if (!Array.isArray(flashcards)) {
+    throw new Error("Supabase devolvió una lista de flashcards inválida.");
+  }
+
+  const countQuery = new URLSearchParams({
+    select: "id",
+    "proximo_repaso": `lte.${today}`,
+    limit: "1",
+  });
+  const countResponse = await fetch(`${TABLE_URL}?${countQuery}`, {
+    headers: getHeaders("count=exact"),
+  });
+  if (!countResponse.ok) {
+    throw new Error(await readError(countResponse));
+  }
+  await countResponse.json();
+
+  const contentRange = countResponse.headers.get("content-range");
+  const match = contentRange?.match(/\/(\d+)$/u);
+  const total = match ? Number(match[1]) : flashcards.length;
+  if (!Number.isInteger(total) || total < 0) {
+    throw new Error("Supabase devolvió un conteo de flashcards inválido.");
+  }
+
+  return { flashcards, total };
 }
 
 export async function deleteFlashcard(id) {

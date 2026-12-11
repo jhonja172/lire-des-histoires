@@ -3,6 +3,7 @@ import { startKaraoke } from "./karaoke.js";
 import {
   deleteFlashcard,
   getFlashcards,
+  getFlashcardsWithCount,
 } from "./supabase.js";
 
 const API_URL = "https://lire-des-histoires.onrender.com";
@@ -110,6 +111,7 @@ let currentWordBoundaries = [];
 window.wordBoundaries = currentWordBoundaries;
 let wordElements = [];
 let flashcards = [];
+let totalTarjetas = 0;
 let currentFlashcardIndex = 0;
 let flashcardAudioUrl = null;
 let savedFlashcardIndex = 0;
@@ -265,7 +267,7 @@ function advanceFlashcard() {
     return;
   }
 
-  if (currentFlashcardIndex >= flashcards.length - 1) {
+  if (totalTarjetas > 0 && currentFlashcardIndex >= totalTarjetas - 1) {
     clearFlashcardIndex();
     currentFlashcardIndex = 0;
     savedFlashcardIndex = 0;
@@ -1516,7 +1518,7 @@ function renderCurrentFlashcard(persistIndex = true) {
   flashcardsEmpty.hidden = Boolean(flashcard);
   flashcardPanel.hidden = !flashcard;
   flashcardCount.textContent = flashcard
-    ? `Frase ${currentFlashcardIndex + 1} de ${flashcards.length}`
+    ? `Frase ${currentFlashcardIndex + 1} de ${totalTarjetas}`
     : "";
   flashcardFrench.textContent = flashcard?.frase_francesa ?? "";
   flashcardAnswer.value = "";
@@ -1553,6 +1555,7 @@ async function removeCurrentFlashcard() {
   try {
     await deleteFlashcard(flashcard.id);
     flashcards.splice(currentFlashcardIndex, 1);
+    totalTarjetas = Math.max(0, totalTarjetas - 1);
     if (!flashcards.length) {
       currentFlashcardIndex = 0;
       clearFlashcardIndex();
@@ -1587,13 +1590,35 @@ async function openFlashcards() {
   setStatus("Cargando flashcards…");
 
   try {
-    flashcards = await getFlashcards();
+    let result = null;
+    try {
+      const response = await fetch(`${API_URL}/api/flashcards`);
+      if (response.ok) {
+        result = await response.json();
+      }
+    } catch {
+      result = null;
+    }
+
+    if (!Array.isArray(result?.flashcards) || !Number.isInteger(result?.total) || result.total < 0) {
+      try {
+        result = await getFlashcardsWithCount();
+      } catch {
+        const fallbackCards = await getFlashcards();
+        result = { flashcards: fallbackCards, total: fallbackCards.length };
+      }
+    }
+    if (!Array.isArray(result?.flashcards) || !Number.isInteger(result?.total) || result.total < 0) {
+      throw new Error("El servidor devolvió datos inválidos de flashcards.");
+    }
+    flashcards = result.flashcards;
+    totalTarjetas = result.total;
     if (!flashcards.length) {
       currentFlashcardIndex = 0;
       savedFlashcardIndex = 0;
       clearFlashcardIndex();
     } else {
-      currentFlashcardIndex = savedFlashcardIndex < flashcards.length
+      currentFlashcardIndex = savedFlashcardIndex < totalTarjetas
         ? savedFlashcardIndex
         : 0;
     }
@@ -1932,15 +1957,14 @@ flashcardRatingButtons.addEventListener("click", async (event) => {
       : `Próximo repaso en ${result.days_until_review} día${result.days_until_review === 1 ? "" : "s"}.`;
     flashcardFeedback.dataset.state = "correct";
 
-    if (result.days_until_review > 0) {
-      flashcards.splice(currentFlashcardIndex, 1);
-      if (currentFlashcardIndex >= flashcards.length) {
-        setCurrentFlashcardIndex(0);
-      } else if (flashcards.length) {
-        setCurrentFlashcardIndex(currentFlashcardIndex);
-      }
-    } else if (flashcards.length > 1) {
-      setCurrentFlashcardIndex((currentFlashcardIndex + 1) % flashcards.length);
+    flashcards.splice(currentFlashcardIndex, 1);
+    totalTarjetas = flashcards.length;
+    if (flashcards.length) {
+      setCurrentFlashcardIndex(Math.min(currentFlashcardIndex, flashcards.length - 1));
+    } else {
+      clearFlashcardIndex();
+      currentFlashcardIndex = 0;
+      savedFlashcardIndex = 0;
     }
 
     window.setTimeout(() => {

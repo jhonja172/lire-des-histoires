@@ -546,7 +546,7 @@ async def validate_flashcard(request: FlashcardValidationRequest):
 async def schedule_flashcard(request: FlashcardScheduleRequest):
     query = urlencode({
         "id": f"eq.{request.flashcard_id}",
-        "select": "id,nivel_dominio",
+        "select": "id,intervalo_dias,factor_facilidad",
     })
     try:
         rows = json.loads(await run_in_threadpool(supabase_request, query))
@@ -559,23 +559,38 @@ async def schedule_flashcard(request: FlashcardScheduleRequest):
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="No se encontró la flashcard.")
 
-    current_level = rows[0].get("nivel_dominio")
-    if not isinstance(current_level, int) or current_level < 0:
-        raise HTTPException(status_code=502, detail="El nivel de dominio de la tarjeta es inválido.")
+    current_interval = rows[0].get("intervalo_dias")
+    current_factor = rows[0].get("factor_facilidad")
+    if not isinstance(current_interval, int) or current_interval < 0:
+        current_interval = 0
+    if not isinstance(current_factor, (int, float)) or isinstance(current_factor, bool):
+        current_factor = 2.5
+    current_factor = max(1.3, float(current_factor))
 
     if request.rating == 1:
-        new_level = 0
-        days_until_review = 0
+        days_until_review = 1
+        new_factor = 2.5
+        new_interval = 1
+    elif request.rating == 2:
+        new_factor = max(1.3, current_factor - 0.15)
+        new_interval = max(1, math.ceil(current_interval * 1.2))
+        days_until_review = new_interval
+    elif request.rating == 3:
+        new_factor = current_factor
+        new_interval = max(1, math.ceil(current_interval * current_factor))
+        days_until_review = new_interval
     else:
-        factor = {2: 1.2, 3: 2.5, 4: 4.0}[request.rating]
-        days_until_review = 1 if current_level == 0 else math.ceil(current_level * factor)
-        new_level = days_until_review
+        new_factor = current_factor + 0.15
+        new_interval = max(1, math.ceil(current_interval * current_factor * 1.3))
+        days_until_review = new_interval
 
     now = datetime.now(timezone.utc)
     next_review = now + timedelta(days=days_until_review)
     update_query = urlencode({"id": f"eq.{request.flashcard_id}"})
     payload = {
-        "nivel_dominio": new_level,
+        "nivel_dominio": new_interval,
+        "intervalo_dias": new_interval,
+        "factor_facilidad": round(new_factor, 2),
         "proximo_repaso": next_review.isoformat(),
     }
 
@@ -602,7 +617,9 @@ async def schedule_flashcard(request: FlashcardScheduleRequest):
 
     return {
         "days_until_review": days_until_review,
-        "nivel_dominio": new_level,
+        "nivel_dominio": new_interval,
+        "intervalo_dias": new_interval,
+        "factor_facilidad": round(new_factor, 2),
         "proximo_repaso": next_review.isoformat(),
     }
 
@@ -645,6 +662,62 @@ async def save_flashcard(request: FlashcardSaveRequest):
         )
 
     return {"flashcard": saved_rows[0]}
+
+
+@app.get("/api/flashcards")
+async def get_flashcards():
+    supabase_url = os.environ.get("SUPABASE_URL")
+    service_role_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    if not supabase_url or not service_role_key:
+        raise HTTPException(
+            status_code=500,
+            detail="El backend requiere SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.",
+        )
+
+    try:
+        client = create_client(supabase_url, service_role_key)
+        now = datetime.now(timezone.utc).isoformat()
+        table = client.table("flashcards")
+        first_page = (
+            table.select(
+                "id,frase_francesa,traduccion_espanola,created_at,nivel_dominio,"
+                "intervalo_dias,factor_facilidad,proximo_repaso",
+                count="exact",
+            )
+            .lte("proximo_repaso", now)
+            .order("proximo_repaso.asc")
+            .range(0, 999)
+            .execute()
+        )
+        total = first_page.count or 0
+        cards = list(first_page.data or [])
+
+        while len(cards) < total:
+            start = len(cards)
+            page = (
+                table.select(
+                    "id,frase_francesa,traduccion_espanola,created_at,nivel_dominio,"
+                    "intervalo_dias,factor_facilidad,proximo_repaso",
+                )
+                .lte("proximo_repaso", now)
+                .order("proximo_repaso.asc")
+                .range(start, start + 999)
+                .execute()
+                .data
+            ) or []
+            if not page:
+                break
+            cards.extend(page)
+        cards = cards[:total]
+        return {"flashcards": cards, "total": total}
+    except HTTPException:
+        raise
+    except Exception as error:
+        print(f"Error obteniendo flashcards: {error}")
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudieron cargar las flashcards.",
+        ) from error
 
 
 def insert_attempt(payload: dict) -> dict:
