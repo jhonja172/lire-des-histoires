@@ -152,6 +152,7 @@ class TextRequest(BaseModel):
 
 class AudioRequest(TextRequest):
     include_word_boundaries: bool = False
+    rate: str = "+0%"
 
 
 class StoryCreateRequest(BaseModel):
@@ -321,6 +322,7 @@ async def generate_audio_response(
     text: str,
     filename: str,
     include_word_boundaries: bool = False,
+    rate: str = "+0%",
 ):
     if not text:
         raise HTTPException(status_code=400, detail="El texto no puede estar vacío.")
@@ -335,7 +337,7 @@ async def generate_audio_response(
         communicator = edge_tts.Communicate(
             text,
             EDGE_TTS_VOICE,
-            rate="+0%",
+            rate=rate,
             boundary="WordBoundary" if include_word_boundaries else "SentenceBoundary",
         )
         if include_word_boundaries:
@@ -396,10 +398,22 @@ async def generate_audio_response(
 
 @app.post("/api/audio")
 async def generate_audio(request: AudioRequest):
+    requested_rate = request.rate.strip()
+    if not (
+        len(requested_rate) >= 3
+        and requested_rate[-1:] == "%"
+        and requested_rate[0] in ("+", "-")
+        and requested_rate[1:-1].isdigit()
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="La velocidad debe expresarse como un porcentaje, por ejemplo '-10%' o '+0%'.",
+        )
     return await generate_audio_response(
         request.text.strip(),
         "historia.mp3",
         request.include_word_boundaries,
+        requested_rate,
     )
 
 

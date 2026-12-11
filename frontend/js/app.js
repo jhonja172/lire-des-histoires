@@ -285,11 +285,15 @@ async function postApi(path, text, signal) {
   return response.json();
 }
 
-async function postAudio(text, signal, includeWordBoundaries = false) {
+async function postAudio(text, signal, includeWordBoundaries = false, rate = "+0%") {
   const response = await fetch(`${API_URL}/api/audio`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, include_word_boundaries: includeWordBoundaries }),
+    body: JSON.stringify({
+      text,
+      include_word_boundaries: includeWordBoundaries,
+      rate,
+    }),
     signal,
   });
 
@@ -1570,12 +1574,13 @@ async function playFlashcardAudio() {
   flashcardAudioButton.disabled = true;
   setStatus("Preparando audio…");
   try {
-    const audioBlob = await postAudio(flashcard.frase_francesa);
+    const audioBlob = await postAudio(flashcard.frase_francesa, undefined, false, "-10%");
     stopFlashcardAudio();
     flashcardAudioUrl = URL.createObjectURL(
       audioBlob,
     );
     audioPlayer.src = flashcardAudioUrl;
+    audioPlayer.playbackRate = 1;
     await audioPlayer.play();
     setStatus("");
   } catch (error) {
