@@ -240,6 +240,26 @@ function getSavedFlashcardIndex() {
   }
 }
 
+function setCurrentFlashcardIndex(index) {
+  if (!flashcards.length) {
+    currentFlashcardIndex = 0;
+    savedFlashcardIndex = 0;
+    clearFlashcardIndex();
+    return;
+  }
+
+  currentFlashcardIndex = Number.isInteger(index) && index >= 0 && index < flashcards.length
+    ? index
+    : 0;
+  savedFlashcardIndex = currentFlashcardIndex;
+
+  try {
+    localStorage.setItem(FLASHCARD_INDEX_KEY, String(currentFlashcardIndex));
+  } catch {
+    // localStorage can be unavailable in private or restricted browsing contexts.
+  }
+}
+
 function initializeFlashcardIndex() {
   if (flashcardIndexInitialized) {
     return;
@@ -1476,8 +1496,11 @@ function renderCurrentFlashcard(persistIndex = true) {
   flashcardAudioButton.disabled = false;
   flashcardsEmpty.hidden = Boolean(flashcard);
   flashcardPanel.hidden = !flashcard;
+  const currentPosition = flashcards.length
+    ? Math.min(currentFlashcardIndex + 1, flashcards.length)
+    : 0;
   flashcardCount.textContent = flashcard
-    ? `Frase ${currentFlashcardIndex + 1} de ${flashcards.length}`
+    ? `Frase ${currentPosition} de ${flashcards.length}`
     : "";
   flashcardFrench.textContent = flashcard?.frase_francesa ?? "";
   flashcardAnswer.value = "";
@@ -1807,16 +1830,13 @@ flashcardNextButton.addEventListener("click", () => {
 
   if (currentFlashcardIndex >= flashcards.length - 1) {
     clearFlashcardIndex();
-    currentFlashcardIndex = 0;
-    savedFlashcardIndex = 0;
+    setCurrentFlashcardIndex(0);
     setStatus("Completaste todas las flashcards.");
     renderCurrentFlashcard(false);
     return;
-  } else {
-    currentFlashcardIndex += 1;
-    savedFlashcardIndex = currentFlashcardIndex;
   }
 
+  setCurrentFlashcardIndex(currentFlashcardIndex + 1);
   renderCurrentFlashcard();
 });
 deleteFlashcardButton.addEventListener("click", () => {
