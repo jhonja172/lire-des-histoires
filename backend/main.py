@@ -187,7 +187,7 @@ class FlashcardValidationRequest(BaseModel):
 
 class FlashcardScheduleRequest(BaseModel):
     flashcard_id: int = Field(..., gt=0)
-    rating: Literal[1, 2, 3, 4]
+    tipo_respuesta: Literal["otra_vez", "dificil", "bien", "facil"]
 
 
 class AttemptRequest(BaseModel):
@@ -567,21 +567,24 @@ async def schedule_flashcard(request: FlashcardScheduleRequest):
         current_factor = 2.5
     current_factor = max(1.3, float(current_factor))
 
-    if request.rating == 1:
+    if request.tipo_respuesta == "otra_vez":
         days_until_review = 1
-        new_factor = 2.5
+        new_factor = max(1.3, current_factor - 0.2)
         new_interval = 1
-    elif request.rating == 2:
+    elif request.tipo_respuesta == "dificil":
         new_factor = max(1.3, current_factor - 0.15)
-        new_interval = max(1, math.ceil(current_interval * 1.2))
+        interval_for_calculation = max(1, current_interval)
+        new_interval = max(1, math.ceil(interval_for_calculation * 1.2))
         days_until_review = new_interval
-    elif request.rating == 3:
+    elif request.tipo_respuesta == "bien":
         new_factor = current_factor
-        new_interval = max(1, math.ceil(current_interval * current_factor))
+        interval_for_calculation = max(1, current_interval)
+        new_interval = max(1, math.ceil(interval_for_calculation * current_factor))
         days_until_review = new_interval
     else:
         new_factor = current_factor + 0.15
-        new_interval = max(1, math.ceil(current_interval * current_factor * 1.3))
+        interval_for_calculation = max(1, current_interval)
+        new_interval = max(1, math.ceil(interval_for_calculation * current_factor * 1.3))
         days_until_review = new_interval
 
     now = datetime.now(timezone.utc)

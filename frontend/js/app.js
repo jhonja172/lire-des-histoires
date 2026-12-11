@@ -416,11 +416,14 @@ async function postFlashcardValidation(userAnswer, correctAnswer, originalText) 
   return response.json();
 }
 
-async function postFlashcardSchedule(flashcardId, rating) {
+async function postFlashcardSchedule(flashcardId, tipoRespuesta) {
   const response = await fetch(`${API_URL}/api/schedule_flashcard`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ flashcard_id: flashcardId, rating }),
+    body: JSON.stringify({
+      flashcard_id: flashcardId,
+      tipo_respuesta: tipoRespuesta,
+    }),
   });
 
   if (!response.ok) {
@@ -1945,7 +1948,13 @@ flashcardRatingButtons.addEventListener("click", async (event) => {
       flashcardAttemptRating = rating;
     }
 
-    const result = await postFlashcardSchedule(flashcard.id, rating);
+    const tipoRespuesta = {
+      1: "otra_vez",
+      2: "dificil",
+      3: "bien",
+      4: "facil",
+    }[rating];
+    const result = await postFlashcardSchedule(flashcard.id, tipoRespuesta);
     if (!Number.isInteger(result?.days_until_review) || result.days_until_review < 0) {
       throw new Error("El servidor devolvió un intervalo de repaso inválido.");
     }
