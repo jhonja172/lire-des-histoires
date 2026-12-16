@@ -1033,7 +1033,7 @@ async def generate_quiz(request: QuizRequest):
 
     if request.nivel == "A2":
         prompt = (
-            "Eres profesor de francés. Genera exactamente 9 preguntas A2 de "
+            "Eres profesor de francés. Genera exactamente 6 preguntas A2 de "
             "comprensión con vocabulario básico e información explícita, incluyendo "
             "algunas estructuras en pasado. Devuelve únicamente un JSON válido con "
             "una lista de objetos con estas claves: pregunta, "
@@ -1046,7 +1046,7 @@ async def generate_quiz(request: QuizRequest):
         )
     else:
         prompt = (
-            "Es OBLIGATORIO que generes 9 preguntas de comprensión lectora completamente "
+            "Es OBLIGATORIO que generes 6 preguntas de comprensión lectora completamente "
             "diferentes a las anteriores. Varía los personajes, las acciones y las "
             "estructuras. No repitas preguntas ni opciones. "
             f"{level_instruction} "
@@ -1059,7 +1059,7 @@ async def generate_quiz(request: QuizRequest):
             "máximo 3 palabras (Ejemplos: 'Passé Composé', 'Preposiciones', "
             "'Vocabulario fábrica'). NUNCA devuelvas el título de la historia como tema. "
             f"Eres un profesor de francés. Lee este texto: '{text}'. Genera exactamente "
-            "9 preguntas de comprensión lectora en francés. Para cada pregunta, devuelve un JSON "
+            "6 preguntas de comprensión lectora en francés. Para cada pregunta, devuelve un JSON "
             "estricto con esta estructura: "
             f"{context_flashcard_instruction} "
             '[{"pregunta": "...", "opciones": ["A", "B", "C", "D"], '
@@ -1072,22 +1072,32 @@ async def generate_quiz(request: QuizRequest):
         )
 
     quiz_started_at = time.monotonic()
+    quiz_deadline = quiz_started_at + 20
     print("Ejecutando Gemini para generar preguntas de comprensión.")
     try:
         print("Usando modelo Gemini: gemini-3.5-flash-lite (API v1beta).")
         response = None
         for attempt in range(2):
+            remaining_timeout = quiz_deadline - time.monotonic()
+            if remaining_timeout <= 0:
+                raise HTTPException(
+                    status_code=504,
+                    detail="La IA está tardando demasiado. Intenta de nuevo.",
+                )
             try:
-                response = await generate_content_with_key_rotation(
-                    prompt,
-                    "gemini-3.5-flash-lite",
-                    types.GenerateContentConfig(
-                        temperature=1.0,
-                        response_mime_type="application/json",
-                        thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+                response = await asyncio.wait_for(
+                    generate_content_with_key_rotation(
+                        prompt,
+                        "gemini-3.5-flash-lite",
+                        types.GenerateContentConfig(
+                            temperature=1.0,
+                            response_mime_type="application/json",
+                            thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+                        ),
+                        api_version="v1beta",
+                        timeout_seconds=remaining_timeout,
                     ),
-                    api_version="v1beta",
-                    timeout_seconds=15,
+                    timeout=remaining_timeout,
                 )
                 break
             except Exception as error:
@@ -1097,8 +1107,14 @@ async def generate_quiz(request: QuizRequest):
                     isinstance(error, HTTPException) and error.status_code in {429, 503}
                 )
                 if retryable and attempt == 0:
-                    print("Gemini respondió 429/503; reintento en 2 segundos.")
-                    await asyncio.sleep(2)
+                    retry_delay = quiz_deadline - time.monotonic()
+                    if retry_delay <= 0:
+                        raise HTTPException(
+                            status_code=504,
+                            detail="La IA está tardando demasiado. Intenta de nuevo.",
+                        ) from error
+                    print("Gemini respondió 429/503; reintento dentro del tiempo disponible.")
+                    await asyncio.sleep(min(2, retry_delay))
                     continue
                 if retryable:
                     raise HTTPException(
@@ -1157,10 +1173,10 @@ async def generate_quiz(request: QuizRequest):
             detail="Gemini devolvió preguntas con formato JSON inválido.",
         ) from error
 
-    if not isinstance(result, list) or len(result) != 9:
+    if not isinstance(result, list) or len(result) != 6:
         raise HTTPException(
             status_code=502,
-            detail="Gemini no devolvió exactamente 9 preguntas.",
+            detail="Gemini no devolvió exactamente 6 preguntas.",
         )
 
     validated_questions = []
