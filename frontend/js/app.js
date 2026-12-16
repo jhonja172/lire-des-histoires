@@ -1234,7 +1234,7 @@ async function playQuizAudio(text, button) {
   button.setAttribute("aria-busy", "true");
 
   try {
-    const audioBlob = await postAudio(text, controller.signal);
+    const audioBlob = await postAudio(text, controller.signal, false, "-15%");
     if (requestId !== quizAudioRequestId) {
       return;
     }
