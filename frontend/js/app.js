@@ -1129,8 +1129,8 @@ function openStory(story, options = {}) {
 
 function validateQuizQuestions(result) {
   const questions = Array.isArray(result) ? result : result?.preguntas;
-  if (!Array.isArray(questions) || questions.length !== 5) {
-    throw new Error("El servidor no devolvió exactamente 5 preguntas.");
+  if (!Array.isArray(questions) || questions.length !== 9) {
+    throw new Error("El servidor no devolvió exactamente 9 preguntas.");
   }
 
   return questions.map((question) => {

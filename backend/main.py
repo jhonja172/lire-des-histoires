@@ -1033,7 +1033,7 @@ async def generate_quiz(request: QuizRequest):
 
     if request.nivel == "A2":
         prompt = (
-            "Eres profesor de francés. Genera exactamente 5 preguntas A2 de "
+            "Eres profesor de francés. Genera exactamente 9 preguntas A2 de "
             "comprensión con vocabulario básico e información explícita, incluyendo "
             "algunas estructuras en pasado. Devuelve únicamente un JSON válido con "
             "una lista de objetos con estas claves: pregunta, "
@@ -1046,7 +1046,7 @@ async def generate_quiz(request: QuizRequest):
         )
     else:
         prompt = (
-            "Es OBLIGATORIO que generes 5 preguntas de comprensión lectora completamente "
+            "Es OBLIGATORIO que generes 9 preguntas de comprensión lectora completamente "
             "diferentes a las anteriores. Varía los personajes, las acciones y las "
             "estructuras. No repitas preguntas ni opciones. "
             f"{level_instruction} "
@@ -1059,7 +1059,7 @@ async def generate_quiz(request: QuizRequest):
             "máximo 3 palabras (Ejemplos: 'Passé Composé', 'Preposiciones', "
             "'Vocabulario fábrica'). NUNCA devuelvas el título de la historia como tema. "
             f"Eres un profesor de francés. Lee este texto: '{text}'. Genera exactamente "
-            "5 preguntas de comprensión lectora en francés. Para cada pregunta, devuelve un JSON "
+            "9 preguntas de comprensión lectora en francés. Para cada pregunta, devuelve un JSON "
             "estricto con esta estructura: "
             f"{context_flashcard_instruction} "
             '[{"pregunta": "...", "opciones": ["A", "B", "C", "D"], '
@@ -1157,10 +1157,10 @@ async def generate_quiz(request: QuizRequest):
             detail="Gemini devolvió preguntas con formato JSON inválido.",
         ) from error
 
-    if not isinstance(result, list) or len(result) != 5:
+    if not isinstance(result, list) or len(result) != 9:
         raise HTTPException(
             status_code=502,
-            detail="Gemini no devolvió exactamente 5 preguntas.",
+            detail="Gemini no devolvió exactamente 9 preguntas.",
         )
 
     validated_questions = []
