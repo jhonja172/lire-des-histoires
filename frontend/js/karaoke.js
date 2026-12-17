@@ -28,19 +28,17 @@ export function startKaraoke(wordElements) {
   };
 
   const updateActiveWord = () => {
-    console.log("Sincronizando... Tiempo actual:", audioPlayer.currentTime);
     if (audioPlayer.paused || audioPlayer.ended) {
       return;
     }
 
     let nextActiveWordIndex = -1;
-    // currentTime uses media-time seconds, so it remains aligned at every playbackRate.
+    // Boundary offsets use the media timeline, so compare without playbackRate scaling.
     const mediaTimeSeconds = audioPlayer.currentTime;
     const wordBoundaries = window.wordBoundaries;
     if (!Array.isArray(wordBoundaries)) {
       return;
     }
-    console.log("Array de tiempos:", wordBoundaries);
     for (let index = 0; index < wordBoundaries.length; index += 1) {
       if (mediaTimeSeconds >= wordBoundaries[index].start) {
         nextActiveWordIndex = index;
@@ -48,9 +46,6 @@ export function startKaraoke(wordElements) {
     }
 
     if (nextActiveWordIndex !== activeWordIndex) {
-      if (nextActiveWordIndex >= 0) {
-        console.log("Palabra activa encontrada:", wordBoundaries[nextActiveWordIndex].text);
-      }
       for (const wordElement of wordElements) {
         wordElement.classList.remove("word-highlight");
       }
