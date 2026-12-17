@@ -46,6 +46,17 @@ export function startKaraoke(wordElements) {
     }
 
     if (nextActiveWordIndex !== activeWordIndex) {
+      const activeBoundary = wordBoundaries[nextActiveWordIndex];
+      if (activeBoundary) {
+        console.log("Karaoke timing", {
+          boundaryText: activeBoundary.text,
+          highlightedText: wordElements[nextActiveWordIndex]?.textContent,
+          audioCurrentTime: mediaTimeSeconds,
+          wordOffset: activeBoundary.start,
+          differenceSeconds: mediaTimeSeconds - activeBoundary.start,
+          playbackRate: audioPlayer.playbackRate,
+        });
+      }
       for (const wordElement of wordElements) {
         wordElement.classList.remove("word-highlight");
       }
