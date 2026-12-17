@@ -58,6 +58,7 @@ const quizExplanation = document.querySelector("#quiz-explanation");
 const quizNextButton = document.querySelector("#quiz-next-button");
 const quizCompletion = document.querySelector("#quiz-completion");
 const quizScore = document.querySelector("#quiz-score");
+const backHomeFromReaderButton = document.querySelector("#back-home-from-reader");
 const backToLibraryButton = document.querySelector("#back-to-library");
 const quizFromReaderButton = document.querySelector("#quiz-from-reader-button");
 const cancelAddButton = document.querySelector("#cancel-add-button");
@@ -1798,16 +1799,24 @@ addTextButton.addEventListener("click", () => {
   storyText.focus();
 });
 
-backToLibraryButton.addEventListener("click", () => {
+function leaveReader() {
   translationController?.abort();
   wordLookupController?.abort();
   closeDictionaryModal();
   stopCurrentAudio();
   stopFlashcardAudio();
   clearStoryProgress();
+  setStatus("");
+}
+
+backHomeFromReaderButton.addEventListener("click", () => {
+  leaveReader();
+  showScreen("home");
+});
+backToLibraryButton.addEventListener("click", () => {
+  leaveReader();
   showScreen("library");
   void loadStories();
-  setStatus("");
 });
 
 cancelAddButton.addEventListener("click", () => {

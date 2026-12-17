@@ -81,9 +81,14 @@
       </section>
 
       <section id="reader-screen" class="screen" aria-labelledby="reader-title" hidden>
-        <button id="back-to-library" class="text-button back-button" type="button">
-          <span aria-hidden="true">←</span> Volver a la biblioteca
-        </button>
+        <nav class="reader-navigation" aria-label="Navegación de lectura">
+          <button id="back-home-from-reader" class="text-button back-button" type="button">
+            <span aria-hidden="true">←</span> Inicio
+          </button>
+          <button id="back-to-library" class="text-button back-button" type="button">
+            <span aria-hidden="true">←</span> Volver a la biblioteca
+          </button>
+        </nav>
         <h1 id="reader-title" class="reader-title"></h1>
         <div class="reader-controls" aria-label="Controles de reproducción">
           <button id="play-button" class="play-button" type="button" aria-label="Reproducir" aria-pressed="false">

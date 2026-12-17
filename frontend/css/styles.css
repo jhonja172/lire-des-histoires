@@ -452,6 +452,18 @@ textarea:focus-visible,
   margin-bottom: 24px;
 }
 
+.reader-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  margin-bottom: 24px;
+}
+
+.reader-navigation .back-button {
+  margin-bottom: 0;
+}
+
 .reader-title {
   margin-bottom: 26px;
   text-align: center;
