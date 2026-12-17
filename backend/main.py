@@ -346,6 +346,7 @@ async def generate_audio_response(
                     if chunk["type"] == "audio":
                         audio_file.write(chunk["data"])
                     elif chunk["type"] == "WordBoundary":
+                        # Edge TTS timestamps are 100-ns ticks; convert to seconds, not by rate.
                         word_boundaries.append(
                             {
                                 "text": chunk["text"],

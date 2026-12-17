@@ -1695,6 +1695,7 @@ async function playStory() {
         currentStoryText,
         undefined,
         true,
+        "+0%",
       );
       stopKaraoke();
       stopKaraoke = () => {};
