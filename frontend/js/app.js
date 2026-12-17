@@ -1705,6 +1705,17 @@ async function playStory() {
       currentAudioUrl = URL.createObjectURL(audioBlob);
       currentAudioText = currentStoryText;
       await loadAudioMetadata(audioPlayer, currentAudioUrl);
+      const lastBoundary = wordBoundaries[wordBoundaries.length - 1];
+      const lastBoundaryEnd = lastBoundary.start + lastBoundary.duration;
+      const durationDifference = audioPlayer.duration - lastBoundaryEnd;
+      console.log("Karaoke audio duration check", {
+        audioDuration: audioPlayer.duration,
+        lastBoundaryEnd,
+        differenceSeconds: durationDifference,
+      });
+      if (Math.abs(durationDifference) > 0.5) {
+        console.warn("Audio duration differs from the last word boundary by more than 0.5s.");
+      }
       currentWordBoundaries = wordBoundaries;
       window.wordBoundaries = currentWordBoundaries;
       if (pendingSavedAudioTime > 0) {
