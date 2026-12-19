@@ -331,6 +331,50 @@
         </div>
       </section>
     </div>
+    <aside id="runtime-error-panel" class="runtime-error-panel" role="alert" aria-live="assertive" hidden>
+      <div class="runtime-error-heading">
+        <strong>Error de JavaScript</strong>
+        <button id="close-runtime-error" class="runtime-error-close" type="button" aria-label="Cerrar error">×</button>
+      </div>
+      <pre id="runtime-error-details"></pre>
+    </aside>
+    <script>
+      const runtimeErrorPanel = document.querySelector("#runtime-error-panel");
+      const runtimeErrorDetails = document.querySelector("#runtime-error-details");
+      const closeRuntimeErrorButton = document.querySelector("#close-runtime-error");
+
+      function showRuntimeError(message, source, line, column, error) {
+        const location = source
+          ? `${source}${line ? `:${line}${column ? `:${column}` : ""}` : ""}`
+          : "";
+        runtimeErrorDetails.textContent = [
+          String(message || "Error desconocido"),
+          location,
+          error?.stack,
+        ].filter(Boolean).join("\n");
+        runtimeErrorPanel.hidden = false;
+      }
+
+      window.onerror = (message, source, line, column, error) => {
+        showRuntimeError(message, source, line, column, error);
+        return false;
+      };
+
+      window.onunhandledrejection = (event) => {
+        const reason = event.reason;
+        showRuntimeError(
+          reason instanceof Error ? reason.message : String(reason || "Promesa rechazada sin detalle"),
+          "",
+          0,
+          0,
+          reason instanceof Error ? reason : null,
+        );
+      };
+
+      closeRuntimeErrorButton.addEventListener("click", () => {
+        runtimeErrorPanel.hidden = true;
+      });
+    </script>
     <script type="module" src="js/app.js"></script>
   </body>
 </html>

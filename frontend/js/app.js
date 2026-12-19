@@ -105,6 +105,7 @@ let currentStoryText = "";
 let currentStoryId = null;
 let currentAudioText = null;
 let currentAudioUrl = null;
+let karaokeUnavailableForCurrentAudio = false;
 let wordAudioUrl = null;
 let dictionaryAudio = null;
 let dictionaryAudioController = null;
@@ -323,6 +324,29 @@ async function postApi(path, text, signal) {
     throw new Error(await readApiError(response));
   }
   return response.json();
+}
+
+function waitForRetry(signal) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener("abort", onAbort);
+    const onAbort = () => {
+      clearTimeout(timeoutId);
+      cleanup();
+      const error = new Error("Solicitud cancelada.");
+      error.name = "AbortError";
+      reject(error);
+    };
+    const timeoutId = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, 2000);
+
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
 }
 
 async function postAudio(text, signal, includeWordBoundaries = false, rate = "+0%") {
@@ -1416,13 +1440,29 @@ async function startQuiz(text, level = quizLevelSelect.value) {
   setStatus("");
 
   try {
-    const response = await fetch(`${API_URL}/api/generar_preguntas`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texto: text, nivel: level }),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
+    let response;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      response = await fetch(`${API_URL}/api/generar_preguntas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texto: text, nivel: level }),
+        signal: controller.signal,
+      });
+      if (response.ok) {
+        break;
+      }
+      if (attempt === 0 && [502, 503].includes(response.status)) {
+        quizLoadingMessage.textContent = "El servicio está ocupado. Reintentando en 2 segundos...";
+        await waitForRetry(controller.signal);
+        continue;
+      }
+      throw new Error(await readApiError(response));
+    }
+
+    if (!response || !response.ok) {
+      if (!response) {
+        throw new Error("No se recibió una respuesta del servidor.");
+      }
       throw new Error(await readApiError(response));
     }
 
@@ -1691,12 +1731,23 @@ async function playStory() {
     if (currentAudioUrl && currentAudioText === currentStoryText && !audioPlayer.ended) {
       audioPlayer.playbackRate = Number(speedSelect.value);
     } else {
-      const { audioBlob, wordBoundaries } = await postAudio(
-        currentStoryText,
-        undefined,
-        true,
-        "+0%",
-      );
+      let audioBlob;
+      let wordBoundaries;
+      try {
+        ({ audioBlob, wordBoundaries } = await postAudio(
+          currentStoryText,
+          undefined,
+          true,
+          "+0%",
+        ));
+        karaokeUnavailableForCurrentAudio = false;
+      } catch (error) {
+        console.warn("Word synchronization is unavailable; loading audio without boundaries.", error);
+        audioBlob = await postAudio(currentStoryText, undefined, false, "+0%");
+        wordBoundaries = null;
+        karaokeUnavailableForCurrentAudio = true;
+      }
+
       stopKaraoke();
       stopKaraoke = () => {};
       if (currentAudioUrl) {
@@ -1705,19 +1756,21 @@ async function playStory() {
       currentAudioUrl = URL.createObjectURL(audioBlob);
       currentAudioText = currentStoryText;
       await loadAudioMetadata(audioPlayer, currentAudioUrl);
-      const lastBoundary = wordBoundaries[wordBoundaries.length - 1];
-      const lastBoundaryEnd = lastBoundary.start + lastBoundary.duration;
-      const durationDifference = audioPlayer.duration - lastBoundaryEnd;
-      console.log("Karaoke audio duration check", {
-        audioDuration: audioPlayer.duration,
-        lastBoundaryEnd,
-        differenceSeconds: durationDifference,
-      });
-      if (Math.abs(durationDifference) > 0.5) {
-        console.warn("Audio duration differs from the last word boundary by more than 0.5s.");
-      }
-      currentWordBoundaries = wordBoundaries;
+      currentWordBoundaries = wordBoundaries ?? [];
       window.wordBoundaries = currentWordBoundaries;
+      if (wordBoundaries?.length) {
+        const lastBoundary = wordBoundaries[wordBoundaries.length - 1];
+        const lastBoundaryEnd = lastBoundary.start + lastBoundary.duration;
+        const durationDifference = audioPlayer.duration - lastBoundaryEnd;
+        console.log("Karaoke audio duration check", {
+          audioDuration: audioPlayer.duration,
+          lastBoundaryEnd,
+          differenceSeconds: durationDifference,
+        });
+        if (Math.abs(durationDifference) > 0.5) {
+          console.warn("Audio duration differs from the last word boundary by more than 0.5s.");
+        }
+      }
       if (pendingSavedAudioTime > 0) {
         audioPlayer.currentTime = pendingSavedAudioTime;
         pendingSavedAudioTime = 0;
@@ -1725,13 +1778,29 @@ async function playStory() {
         audioPlayer.currentTime = 0;
       }
       audioPlayer.playbackRate = Number(speedSelect.value);
-      stopKaraoke = startKaraoke(wordElements);
+      if (wordBoundaries?.length) {
+        try {
+          stopKaraoke = startKaraoke(wordElements);
+        } catch (error) {
+          console.warn("Karaoke could not be initialized on this device.", error);
+          currentWordBoundaries = [];
+          window.wordBoundaries = currentWordBoundaries;
+          karaokeUnavailableForCurrentAudio = true;
+          for (const wordElement of wordElements) {
+            wordElement.classList.remove("word-highlight");
+          }
+        }
+      }
     }
 
     console.log("Audio a punto de sonar");
     await audioPlayer.play();
     setPlayingState(true);
-    setStatus("Reproduciendo historia…");
+    setStatus(
+      karaokeUnavailableForCurrentAudio
+        ? "La sincronización de palabras no está disponible en este dispositivo."
+        : "Reproduciendo historia…",
+    );
   } catch (error) {
     setPlayingState(false);
     setStatus(error instanceof Error ? error.message : "No se pudo reproducir el audio.", true);

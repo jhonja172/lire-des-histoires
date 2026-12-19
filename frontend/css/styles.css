@@ -69,6 +69,47 @@ select {
   color: #b42318;
 }
 
+.runtime-error-panel {
+  position: fixed;
+  z-index: 1000;
+  top: 12px;
+  left: 50%;
+  width: min(680px, calc(100% - 24px));
+  max-height: 45vh;
+  overflow: auto;
+  padding: 14px 16px;
+  transform: translateX(-50%);
+  border: 1px solid #fda29b;
+  border-radius: 12px;
+  background: #fef3f2;
+  box-shadow: 0 12px 32px rgb(127 29 29 / 18%);
+  color: #912018;
+}
+
+.runtime-error-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.runtime-error-close {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.runtime-error-panel pre {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: 0.82rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
 .screen {
   padding-top: 40px;
 }
