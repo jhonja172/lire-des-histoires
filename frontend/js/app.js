@@ -393,7 +393,7 @@ async function postAudio(text, signal, includeWordBoundaries = false, rate = "+0
         || !Number.isFinite(boundary.offset)
         || boundary.offset < 0
         || !Number.isFinite(boundary.duration)
-        || boundary.duration <= 0)
+        || boundary.duration < 0)
     ) {
       throw new Error(
         `Formato inesperado de WordBoundary. Respuesta: ${previewDiagnosticText(responseText)}`,
