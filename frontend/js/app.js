@@ -33,6 +33,7 @@ const statisticsNoDifficultCards = document.querySelector("#statistics-no-diffic
 const storyList = document.querySelector("#story-list");
 const emptyLibrary = document.querySelector("#empty-library");
 const statusMessage = document.querySelector("#status-message");
+const karaokeDiagnostic = document.querySelector("#karaoke-diagnostic");
 const openLibraryButton = document.querySelector("#open-library-button");
 const openFlashcardsButton = document.querySelector("#open-flashcards-button");
 const openQuizButton = document.querySelector("#open-quiz-button");
@@ -362,11 +363,25 @@ async function postAudio(text, signal, includeWordBoundaries = false, rate = "+0
   });
 
   if (!response.ok) {
+    if (includeWordBoundaries) {
+      const responseText = await response.text();
+      throw new Error(
+        `HTTP ${response.status}. Respuesta: ${previewDiagnosticText(responseText)}`,
+      );
+    }
     throw new Error(await readApiError(response));
   }
 
   if (includeWordBoundaries) {
-    const result = await response.json();
+    const responseText = await response.text();
+    let result;
+    try {
+      result = JSON.parse(responseText);
+    } catch (error) {
+      throw new Error(
+        `Error de parseo de WordBoundary: ${error.message}. Respuesta: ${previewDiagnosticText(responseText)}`,
+      );
+    }
     if (
       typeof result?.audio_base64 !== "string"
       || !result.audio_base64
@@ -380,10 +395,20 @@ async function postAudio(text, signal, includeWordBoundaries = false, rate = "+0
         || !Number.isFinite(boundary.duration)
         || boundary.duration <= 0)
     ) {
-      throw new Error("El servidor devolvió tiempos de palabras inválidos.");
+      throw new Error(
+        `Formato inesperado de WordBoundary. Respuesta: ${previewDiagnosticText(responseText)}`,
+      );
     }
 
-    const audioData = atob(result.audio_base64);
+    let audioData;
+    try {
+      audioData = atob(result.audio_base64);
+    } catch (error) {
+      throw new Error(
+        `No se pudo decodificar el audio con WordBoundary: ${error.message}. `
+        + `Respuesta: ${previewDiagnosticText(responseText)}`,
+      );
+    }
     const audioBytes = new Uint8Array(audioData.length);
     for (let index = 0; index < audioData.length; index += 1) {
       audioBytes[index] = audioData.charCodeAt(index);
@@ -400,6 +425,20 @@ async function postAudio(text, signal, includeWordBoundaries = false, rate = "+0
     throw new Error("El servidor no devolvió un archivo de audio válido.");
   }
   return audioBlob;
+}
+
+function previewDiagnosticText(text) {
+  const trimmedText = String(text || "").trim();
+  const limit = 1200;
+  return trimmedText.length > limit
+    ? `${trimmedText.slice(0, limit)}… [respuesta truncada]`
+    : trimmedText || "(respuesta vacía)";
+}
+
+function showKaraokeDiagnostic(message, state = "warning") {
+  karaokeDiagnostic.textContent = message;
+  karaokeDiagnostic.dataset.state = state;
+  karaokeDiagnostic.hidden = !message;
 }
 
 function loadAudioMetadata(audio, source) {
@@ -1115,6 +1154,7 @@ function openStory(story, options = {}) {
   translateButton.disabled = false;
   closeDictionaryModal();
   stopCurrentAudio();
+  showKaraokeDiagnostic("");
   currentStoryText = story.content.trim();
   currentStoryId = story.id ? String(story.id) : null;
   if (!options.restoring) {
@@ -1733,6 +1773,7 @@ async function playStory() {
     } else {
       let audioBlob;
       let wordBoundaries;
+      showKaraokeDiagnostic("");
       try {
         ({ audioBlob, wordBoundaries } = await postAudio(
           currentStoryText,
@@ -1741,10 +1782,13 @@ async function playStory() {
           "+0%",
         ));
         karaokeUnavailableForCurrentAudio = false;
+        showKaraokeDiagnostic(`Tiempos recibidos: ${wordBoundaries.length}`, "success");
       } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        showKaraokeDiagnostic(`Error en karaoke: ${detail}`, "error");
         console.warn("Word synchronization is unavailable; loading audio without boundaries.", error);
         audioBlob = await postAudio(currentStoryText, undefined, false, "+0%");
-        wordBoundaries = null;
+        wordBoundaries = [];
         karaokeUnavailableForCurrentAudio = true;
       }
 
@@ -1756,7 +1800,7 @@ async function playStory() {
       currentAudioUrl = URL.createObjectURL(audioBlob);
       currentAudioText = currentStoryText;
       await loadAudioMetadata(audioPlayer, currentAudioUrl);
-      currentWordBoundaries = wordBoundaries ?? [];
+      currentWordBoundaries = wordBoundaries;
       window.wordBoundaries = currentWordBoundaries;
       if (wordBoundaries?.length) {
         const lastBoundary = wordBoundaries[wordBoundaries.length - 1];
@@ -1778,17 +1822,17 @@ async function playStory() {
         audioPlayer.currentTime = 0;
       }
       audioPlayer.playbackRate = Number(speedSelect.value);
-      if (wordBoundaries?.length) {
-        try {
-          stopKaraoke = startKaraoke(wordElements);
-        } catch (error) {
-          console.warn("Karaoke could not be initialized on this device.", error);
-          currentWordBoundaries = [];
-          window.wordBoundaries = currentWordBoundaries;
-          karaokeUnavailableForCurrentAudio = true;
-          for (const wordElement of wordElements) {
-            wordElement.classList.remove("word-highlight");
-          }
+      try {
+        stopKaraoke = startKaraoke(wordElements);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        showKaraokeDiagnostic(`Error en karaoke: ${detail}`, "error");
+        console.warn("Karaoke could not be initialized on this device.", error);
+        currentWordBoundaries = [];
+        window.wordBoundaries = currentWordBoundaries;
+        karaokeUnavailableForCurrentAudio = true;
+        for (const wordElement of wordElements) {
+          wordElement.classList.remove("word-highlight");
         }
       }
     }
