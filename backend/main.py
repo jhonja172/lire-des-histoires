@@ -350,7 +350,7 @@ async def generate_audio_response(
                         word_boundaries.append(
                             {
                                 "text": chunk["text"],
-                                "start": chunk["offset"] / 10_000_000,
+                                "offset": chunk["offset"] / 10_000_000,
                                 "duration": chunk["duration"] / 10_000_000,
                             }
                         )

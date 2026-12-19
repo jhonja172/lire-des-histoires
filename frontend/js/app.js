@@ -390,8 +390,8 @@ async function postAudio(text, signal, includeWordBoundaries = false, rate = "+0
       || result.word_boundaries.some((boundary) =>
         typeof boundary?.text !== "string"
         || !boundary.text.trim()
-        || !Number.isFinite(boundary.start)
-        || boundary.start < 0
+        || !Number.isFinite(boundary.offset)
+        || boundary.offset < 0
         || !Number.isFinite(boundary.duration)
         || boundary.duration <= 0)
     ) {
@@ -428,7 +428,21 @@ async function postAudio(text, signal, includeWordBoundaries = false, rate = "+0
 }
 
 function previewDiagnosticText(text) {
-  const trimmedText = String(text || "").trim();
+  let trimmedText = String(text || "").trim();
+  try {
+    const result = JSON.parse(trimmedText);
+    if (result && typeof result === "object" && !Array.isArray(result)) {
+      const diagnosticResult = { ...result };
+      if (typeof diagnosticResult.audio_base64 === "string") {
+        diagnosticResult.audio_base64 =
+          `[omitido: ${diagnosticResult.audio_base64.length} caracteres]`;
+      }
+      trimmedText = JSON.stringify(diagnosticResult);
+    }
+  } catch {
+    // Keep malformed responses raw so parsing failures can be diagnosed.
+  }
+
   const limit = 1200;
   return trimmedText.length > limit
     ? `${trimmedText.slice(0, limit)}… [respuesta truncada]`
@@ -1804,7 +1818,7 @@ async function playStory() {
       window.wordBoundaries = currentWordBoundaries;
       if (wordBoundaries?.length) {
         const lastBoundary = wordBoundaries[wordBoundaries.length - 1];
-        const lastBoundaryEnd = lastBoundary.start + lastBoundary.duration;
+        const lastBoundaryEnd = lastBoundary.offset + lastBoundary.duration;
         const durationDifference = audioPlayer.duration - lastBoundaryEnd;
         console.log("Karaoke audio duration check", {
           audioDuration: audioPlayer.duration,

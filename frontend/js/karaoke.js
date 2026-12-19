@@ -40,7 +40,7 @@ export function startKaraoke(wordElements) {
       return;
     }
     for (let index = 0; index < wordBoundaries.length; index += 1) {
-      if (mediaTimeSeconds >= wordBoundaries[index].start) {
+      if (mediaTimeSeconds >= wordBoundaries[index].offset) {
         nextActiveWordIndex = index;
       }
     }
@@ -52,8 +52,8 @@ export function startKaraoke(wordElements) {
           boundaryText: activeBoundary.text,
           highlightedText: wordElements[nextActiveWordIndex]?.textContent,
           audioCurrentTime: mediaTimeSeconds,
-          wordOffset: activeBoundary.start,
-          differenceSeconds: mediaTimeSeconds - activeBoundary.start,
+          wordOffset: activeBoundary.offset,
+          differenceSeconds: mediaTimeSeconds - activeBoundary.offset,
           playbackRate: audioPlayer.playbackRate,
         });
       }
